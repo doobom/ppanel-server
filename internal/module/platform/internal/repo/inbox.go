@@ -3,21 +3,22 @@ package repo
 import (
 	"context"
 	"errors"
-	"github.com/perfect-panel/server/internal/repository"
 	"time"
 
-	"github.com/perfect-panel/server/internal/module/platform/entity/inbox"
+	"github.com/perfect-panel/backend/internal/repository/kernel"
+
+	"github.com/perfect-panel/backend/internal/module/platform/entity/inbox"
 	"gorm.io/gorm"
 )
 
-var _ repository.InboxRepo = (*inboxRepo)(nil)
+var _ kernel.InboxRepo = (*inboxRepo)(nil)
 
 type inboxRepo struct {
 	db *gorm.DB
 }
 
 // NewInboxRepo builds the module-owned implementation.
-func NewInboxRepo(db *gorm.DB) repository.InboxRepo {
+func NewInboxRepo(db *gorm.DB) kernel.InboxRepo {
 	return &inboxRepo{db: db}
 }
 

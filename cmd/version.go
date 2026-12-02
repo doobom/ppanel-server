@@ -3,8 +3,7 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/perfect-panel/server/pkg/constant"
-
+	"github.com/perfect-panel/backend/internal/app/buildinfo"
 	"github.com/spf13/cobra"
 )
 
@@ -12,6 +11,6 @@ var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "PPanel version",
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("[PPanel version] " + constant.Version + " (" + constant.BuildTime + ")")
+		fmt.Println("[PPanel version] " + buildinfo.Display())
 	},
 }

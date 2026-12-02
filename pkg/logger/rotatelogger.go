@@ -12,9 +12,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/perfect-panel/server/pkg/fs"
-	"github.com/perfect-panel/server/pkg/lang"
 )
 
 const (
@@ -45,17 +42,19 @@ type (
 
 	// A RotateLogger is a Logger that can rotate log files with given rules.
 	RotateLogger struct {
-		filename string
-		backup   string
-		fp       *os.File
-		channel  chan []byte
-		done     chan lang.PlaceholderType
-		rule     RotateRule
-		compress bool
-		// can't use threading.RoutineGroup because of cycle import
-		waitGroup   sync.WaitGroup
-		closeOnce   sync.Once
-		currentSize int64
+		filename  string
+		backup    string
+		fp        *os.File
+		channel   chan []byte
+		done      chan struct{}
+		rule      RotateRule
+		compress  bool
+		waitGroup sync.WaitGroup
+		// compressions tracks the background compression of rotated
+		// backups, which Close waits for.
+		compressions sync.WaitGroup
+		closeOnce    sync.Once
+		currentSize  int64
 	}
 
 	// A DailyRotateRule is a rule to daily rotate the log files.
@@ -75,12 +74,12 @@ type (
 	}
 )
 
-// DefaultRotateRule is a default log rotating rule, currently DailyRotateRule.
-func DefaultRotateRule(filename, delimiter string, days int, gzip bool) RotateRule {
+// defaultRotateRule is a default log rotating rule, currently DailyRotateRule.
+func defaultRotateRule(filename string, days int, gzip bool) RotateRule {
 	return &DailyRotateRule{
 		rotatedTime: getNowDate(),
 		filename:    filename,
-		delimiter:   delimiter,
+		delimiter:   backupFileDelimiter,
 		days:        days,
 		gzip:        gzip,
 	}
@@ -140,13 +139,13 @@ func (r *DailyRotateRule) ShallRotate(_ int64) bool {
 	return len(r.rotatedTime) > 0 && getNowDate() != r.rotatedTime
 }
 
-// NewSizeLimitRotateRule returns the rotation rule with size limit
-func NewSizeLimitRotateRule(filename, delimiter string, days, maxSize, maxBackups int, gzip bool) RotateRule {
+// newSizeLimitRotateRule returns the rotation rule with size limit
+func newSizeLimitRotateRule(filename string, days, maxSize, maxBackups int, gzip bool) RotateRule {
 	return &SizeLimitRotateRule{
 		DailyRotateRule: DailyRotateRule{
 			rotatedTime: getNowDateInRFC3339Format(),
 			filename:    filename,
-			delimiter:   delimiter,
+			delimiter:   backupFileDelimiter,
 			days:        days,
 			gzip:        gzip,
 		},
@@ -187,12 +186,12 @@ func (r *SizeLimitRotateRule) OutdatedFiles() []string {
 
 	sort.Strings(files)
 
-	outdated := make(map[string]lang.PlaceholderType)
+	outdated := make(map[string]struct{})
 
 	// test if too many backups
 	if r.maxBackups > 0 && len(files) > r.maxBackups {
 		for _, f := range files[:len(files)-r.maxBackups] {
-			outdated[f] = lang.Placeholder
+			outdated[f] = struct{}{}
 		}
 		files = files[len(files)-r.maxBackups:]
 	}
@@ -208,7 +207,7 @@ func (r *SizeLimitRotateRule) OutdatedFiles() []string {
 			if f >= boundaryFile {
 				break
 			}
-			outdated[f] = lang.Placeholder
+			outdated[f] = struct{}{}
 		}
 	}
 
@@ -230,12 +229,12 @@ func (r *SizeLimitRotateRule) parseFilename() (prefix, ext string) {
 	return
 }
 
-// NewLogger returns a RotateLogger with given filename and rule, etc.
-func NewLogger(filename string, rule RotateRule, compress bool) (*RotateLogger, error) {
+// newRotateLogger returns a RotateLogger with given filename and rule, etc.
+func newRotateLogger(filename string, rule RotateRule, compress bool) (*RotateLogger, error) {
 	l := &RotateLogger{
 		filename: filename,
 		channel:  make(chan []byte, bufferSize),
-		done:     make(chan lang.PlaceholderType),
+		done:     make(chan struct{}),
 		rule:     rule,
 		compress: compress,
 	}
@@ -254,6 +253,9 @@ func (l *RotateLogger) Close() error {
 	l.closeOnce.Do(func() {
 		close(l.done)
 		l.waitGroup.Wait()
+		// The worker may have rotated while draining; let the backups'
+		// compression finish so no half-written archive is left behind.
+		l.compressions.Wait()
 
 		if err = l.fp.Sync(); err != nil {
 			return
@@ -294,7 +296,7 @@ func (l *RotateLogger) initialize() error {
 			}
 		}
 
-		if l.fp, err = os.Create(l.filename); err != nil {
+		if l.fp, err = os.OpenFile(l.filename, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, defaultFileMode); err != nil {
 			return err
 		}
 	} else {
@@ -304,8 +306,11 @@ func (l *RotateLogger) initialize() error {
 
 		l.currentSize = fileInfo.Size()
 	}
-
-	fs.CloseOnExec(l.fp)
+	if err := os.Chmod(l.filename, defaultFileMode); err != nil {
+		_ = l.fp.Close()
+		l.fp = nil
+		return err
+	}
 
 	return nil
 }
@@ -317,7 +322,7 @@ func (l *RotateLogger) maybeCompressFile(file string) {
 
 	defer func() {
 		if r := recover(); r != nil {
-			ErrorStack(r)
+			errorStack(r)
 		}
 	}()
 
@@ -339,11 +344,10 @@ func (l *RotateLogger) maybeDeleteOutdatedFiles() {
 }
 
 func (l *RotateLogger) postRotate(file string) {
-	go func() {
-		// we cannot use threading.GoSafe here, because of import cycle.
+	l.compressions.Go(func() {
 		l.maybeCompressFile(file)
 		l.maybeDeleteOutdatedFiles()
-	}()
+	})
 }
 
 func (l *RotateLogger) rotate() error {
@@ -367,9 +371,7 @@ func (l *RotateLogger) rotate() error {
 	}
 
 	l.backup = l.rule.BackupFileName()
-	if l.fp, err = os.Create(l.filename); err == nil {
-		fs.CloseOnExec(l.fp)
-	}
+	l.fp, err = os.OpenFile(l.filename, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, defaultFileMode)
 
 	return err
 }

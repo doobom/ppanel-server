@@ -3,48 +3,37 @@ package plan
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
-	"github.com/perfect-panel/server/internal/model/dto"
-	"github.com/perfect-panel/server/internal/module/subscription/entity/subscribe"
-	"github.com/perfect-panel/server/pkg/logger"
-	"github.com/perfect-panel/server/pkg/tool"
-	"github.com/perfect-panel/server/pkg/xerr"
-	"github.com/pkg/errors"
+	dto "github.com/perfect-panel/backend/internal/module/subscription/contract"
+	"github.com/perfect-panel/backend/internal/module/subscription/entity/subscribe"
+	"github.com/perfect-panel/backend/pkg/logger"
+	"github.com/perfect-panel/backend/pkg/slicesx"
+	"github.com/perfect-panel/backend/pkg/xerr"
 )
 
-type UpdateSubscribeLogic struct {
-	logger.Logger
-	ctx  context.Context
-	deps Deps
-}
-
-// Update subscribe
-func newUpdateSubscribeLogic(ctx context.Context, deps Deps) *UpdateSubscribeLogic {
-	return &UpdateSubscribeLogic{
-		Logger: logger.WithContext(ctx),
-		ctx:    ctx,
-		deps:   deps,
-	}
-}
-
-func (l *UpdateSubscribeLogic) UpdateSubscribe(req *dto.UpdateSubscribeRequest) error {
+// UpdateSubscribe replaces an existing plan's configuration after validating
+// it, then tells the connected devices that a plan changed. A switch the
+// request leaves out keeps its stored value: show and sell cannot be NULL,
+// and writing NULL into the others would change what they mean.
+func (s *Service) UpdateSubscribe(ctx context.Context, req *dto.UpdateSubscribeRequest) error {
 	if err := validateSubscribeInput(req.UnitTime, req.UnitPrice, req.Replacement, req.Inventory, req.Traffic, req.SpeedLimit, req.DeviceLimit, req.Quota, req.DeductionRatio, req.ResetCycle, req.Discount); err != nil {
 		return err
 	}
-	// Query the database to get the subscribe information
-	_, err := l.deps.Plans.FindOne(l.ctx, req.Id)
+	log := logger.WithContext(ctx)
+	stored, err := s.deps.Plans.FindOne(ctx, req.Id)
 	if err != nil {
-		l.Logger.Error("[UpdateSubscribe] Database query error", logger.Field("error", err.Error()), logger.Field("subscribe_id", req.Id))
-		return errors.Wrapf(xerr.NewErrCode(xerr.DatabaseQueryError), "get subscribe error: %v", err.Error())
+		log.Error("[UpdateSubscribe] Database query error", logger.Field("error", err.Error()), logger.Field("subscribe_id", req.Id))
+		return xerr.Wrapf(err, xerr.DatabaseQueryError, "get subscribe error: %v", err.Error())
 	}
 	discount := ""
 	if len(req.Discount) > 0 {
 		val, _ := json.Marshal(req.Discount)
 		discount = string(val)
 	}
-	// When NodeTags is set, clear Nodes to avoid AND-combined query returning wrong results (#94)
-	nodes := tool.Int64SliceToString(req.Nodes.Int64s())
-	if len(req.NodeTags) > 0 {
+	tags := storedNodeTags(req.NodeTags)
+	nodes := slicesx.Int64SliceToString(req.Nodes.Int64s())
+	if tags != "" {
 		nodes = ""
 	}
 	sub := &subscribe.Subscribe{
@@ -62,21 +51,34 @@ func (l *UpdateSubscribeLogic) UpdateSubscribe(req *dto.UpdateSubscribeRequest) 
 		DeviceLimit:       req.DeviceLimit,
 		Quota:             req.Quota,
 		Nodes:             nodes,
-		NodeTags:          tool.StringSliceToString(req.NodeTags),
-		Show:              req.Show,
-		Sell:              req.Sell,
+		NodeTags:          tags,
+		Show:              keepIfOmitted(req.Show, stored.Show),
+		Sell:              keepIfOmitted(req.Sell, stored.Sell),
 		Sort:              req.Sort,
 		DeductionRatio:    req.DeductionRatio,
-		AllowDeduction:    req.AllowDeduction,
+		AllowDeduction:    keepIfOmitted(req.AllowDeduction, stored.AllowDeduction),
 		ResetCycle:        req.ResetCycle,
-		RenewalReset:      req.RenewalReset,
+		RenewalReset:      keepIfOmitted(req.RenewalReset, stored.RenewalReset),
 		ShowOriginalPrice: req.ShowOriginalPrice,
 	}
-	err = l.deps.Plans.Update(l.ctx, sub)
-	if err != nil {
-		l.Logger.Error("[UpdateSubscribe] update subscribe failed", logger.Field("error", err.Error()), logger.Field("subscribe", sub))
-		return errors.Wrapf(xerr.NewErrCode(xerr.DatabaseUpdateError), "update subscribe error: %v", err.Error())
+	if err := s.deps.Plans.Update(ctx, sub); err != nil {
+		log.Error("[UpdateSubscribe] update subscribe failed", logger.Field("error", err.Error()), logger.Field("subscribe", sub))
+		return xerr.Wrapf(err, xerr.DatabaseUpdateError, "update subscribe error: %v", err.Error())
 	}
-	l.deps.notifyPlanChanged()
+	s.deps.notifyPlanChanged()
 	return nil
+}
+
+// keepIfOmitted is the requested switch, or the stored one when the request
+// left it out.
+func keepIfOmitted(requested, stored *bool) *bool {
+	if requested == nil {
+		return stored
+	}
+	return requested
+}
+
+// storedNodeTags uses the same normalization as reads of older CSV values.
+func storedNodeTags(tags []string) string {
+	return strings.Join(subscribe.ParseNodeTags(strings.Join(tags, ",")), ",")
 }

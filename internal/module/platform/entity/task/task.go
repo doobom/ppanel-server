@@ -1,8 +1,13 @@
+// Package task holds the task bookkeeping rows (the task and task_error
+// tables) and the scope and content of the batch email and quota gift tasks
+// they record.
 package task
 
 import (
 	"encoding/json"
 	"time"
+
+	"github.com/perfect-panel/backend/pkg/requestmeta"
 )
 
 type Type int8
@@ -13,15 +18,26 @@ const (
 	TypeQuota
 )
 
+const (
+	StatusPending int8 = iota
+	StatusInProgress
+	StatusCompleted
+	StatusFailed
+	StatusCancelled
+	StatusEnqueueFailed
+)
+
 type Task struct {
 	Id        int64     `gorm:"primaryKey;autoIncrement;comment:ID"`
 	Type      int8      `gorm:"not null;comment:Task Type"`
 	Scope     string    `gorm:"type:text;comment:Task Scope"`
 	Content   string    `gorm:"type:text;comment:Task Content"`
-	Status    int8      `gorm:"not null;default:0;comment:Task Status: 0: Pending, 1: In Progress, 2: Completed, 3: Failed"`
+	Status    int8      `gorm:"not null;default:0;comment:Task Status: 0: Pending, 1: In Progress, 2: Completed, 3: Failed, 4: Cancelled, 5: Enqueue Failed"`
 	Errors    string    `gorm:"type:text;comment:Task Errors"`
 	Total     uint64    `gorm:"column:total;not null;default:0;comment:Total Number"`
 	Current   uint64    `gorm:"column:current;not null;default:0;comment:Current Number"`
+	DailyDate string    `gorm:"type:varchar(10);not null;default:'';comment:Email daily quota date"`
+	DailySent uint64    `gorm:"not null;default:0;comment:Email daily quota sent count"`
 	CreatedAt time.Time `gorm:"<-:create;comment:Creation Time"`
 	UpdatedAt time.Time `gorm:"comment:Update Time"`
 }
@@ -30,7 +46,23 @@ func (Task) TableName() string {
 	return "task"
 }
 
-// Filter task 列表查询过滤条件
+// TaskError stores one durable execution failure without repeatedly rewriting
+// the task.Errors JSON document as a campaign grows.
+type TaskError struct {
+	Id         int64     `gorm:"primaryKey;autoIncrement;comment:ID"`
+	TaskId     int64     `gorm:"not null;uniqueIndex:uk_task_error_position;index:idx_task_error_task_id;comment:Task ID"`
+	Position   uint64    `gorm:"not null;uniqueIndex:uk_task_error_position;comment:Target position"`
+	Target     string    `gorm:"type:varchar(320);not null;default:'';comment:Failed target"`
+	Error      string    `gorm:"type:text;comment:Failure reason"`
+	OccurredAt int64     `gorm:"not null;default:0;comment:Failure unix timestamp"`
+	CreatedAt  time.Time `gorm:"<-:create;comment:Creation Time"`
+}
+
+func (TaskError) TableName() string {
+	return "task_error"
+}
+
+// Filter selects a page of the task list.
 type Filter struct {
 	Type   Type
 	Page   int
@@ -54,6 +86,7 @@ func (t ScopeType) Int8() int8 {
 }
 
 type EmailScope struct {
+	requestmeta.Metadata
 	Type              int8     `gorm:"not null;comment:Scope Type"`
 	RegisterStartTime int64    `json:"register_start_time"`
 	RegisterEndTime   int64    `json:"register_end_time"`
@@ -62,6 +95,8 @@ type EmailScope struct {
 	Scheduled         int64    `json:"scheduled"`  // scheduled time (unix timestamp)
 	Interval          uint8    `json:"interval"`   // interval in seconds
 	Limit             uint64   `json:"limit"`      // daily send limit
+	DailySent         uint64   `json:"daily_sent,omitempty"`
+	DailyDate         string   `json:"daily_date,omitempty"`
 }
 
 func (s *EmailScope) Marshal() ([]byte, error) {
@@ -100,6 +135,7 @@ func (c *EmailContent) Unmarshal(data []byte) error {
 }
 
 type QuotaScope struct {
+	requestmeta.Metadata
 	Subscribers []int64 `json:"subscribers"` // Subscribe IDs
 	IsActive    *bool   `json:"is_active"`   // filter by active status
 	StartTime   int64   `json:"start_time"`  // filter by subscription start time

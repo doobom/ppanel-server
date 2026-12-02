@@ -2,11 +2,11 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
-	"github.com/perfect-panel/server/pkg/orm"
 	"github.com/redis/go-redis/v9"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
@@ -91,7 +91,7 @@ func TestQueryCtxBypassesCacheInsideTransaction(t *testing.T) {
 	value := cachedUser{}
 	queryCalled := false
 	conn := NewConn(db, client, WithInvalidationQueue(NewInvalidationQueue()))
-	if err := conn.QueryCtx(ctx, &value, "user:42", func(_ *gorm.DB, v interface{}) error {
+	if err := conn.QueryCtx(ctx, &value, "user:42", func(_ *gorm.DB, v any) error {
 		queryCalled = true
 		*v.(*cachedUser) = cachedUser{ID: 42, Email: "new@example.com"}
 		return nil
@@ -121,6 +121,38 @@ func TestVersionFenceRejectsStaleCacheFill(t *testing.T) {
 	}
 	if server.Exists("user:42") {
 		t.Fatal("stale read repopulated cache after invalidation")
+	}
+}
+
+func TestQueryCtxCachesRecordNotFoundAndInvalidationClearsIt(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(&redis.Options{Addr: server.Addr()})
+	t.Cleanup(func() { _ = client.Close() })
+	ctx := context.Background()
+	conn := NewConn(newDryRunDB(t), client)
+	queries := 0
+	query := func(_ *gorm.DB, _ any) error {
+		queries++
+		return gorm.ErrRecordNotFound
+	}
+	var value User
+	if err := conn.QueryCtx(ctx, &value, "user:missing", query); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("first query error = %v", err)
+	}
+	if err := conn.QueryCtx(ctx, &value, "user:missing", query); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("negative-cache query error = %v", err)
+	}
+	if queries != 1 {
+		t.Fatalf("database queries = %d, want 1", queries)
+	}
+	if err := conn.invalidateCacheKeys(ctx, "user:missing"); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.QueryCtx(ctx, &value, "user:missing", query); !errors.Is(err, gorm.ErrRecordNotFound) {
+		t.Fatalf("post-invalidation query error = %v", err)
+	}
+	if queries != 2 {
+		t.Fatalf("database queries after invalidation = %d, want 2", queries)
 	}
 }
 
@@ -174,34 +206,4 @@ type User struct {
 	UpdatedAt             time.Time             `gorm:"comment:更新时间"`
 	DeletedAt             gorm.DeletedAt        `gorm:"default:null;comment:删除时间"`
 	IsDel                 soft_delete.DeletedAt `gorm:"softDelete:flag,DeletedAtField:DeletedAt;comment:1:正常 0:删除"` // Use `1` `0` to identify
-}
-
-func TestGormCacheCtx(t *testing.T) {
-	t.Skipf("skip TestGormCacheCtx test")
-	db, err := orm.ConnectMysql(orm.Mysql{
-		Config: orm.Config{
-			Addr:     "localhost:3306",
-			Config:   "charset=utf8mb4&parseTime=true&loc=Asia%2FShanghai",
-			Dbname:   "vpnboard",
-			Username: "root",
-			Password: "mylove520",
-		},
-	})
-	if err != nil {
-		t.Error(err)
-	}
-	rds := redis.NewClient(&redis.Options{
-		Addr: "localhost:6379",
-	})
-	conn := NewConn(db, rds)
-	var u User
-	key := "user:id"
-	err = conn.QueryCtx(context.Background(), &u, key, func(conn *gorm.DB, v interface{}) error {
-		return conn.Where("id = ?", 1).First(v).Error
-	})
-	if err != nil {
-		t.Error(err)
-		return
-	}
-	t.Logf("get cache success %+v", u)
 }

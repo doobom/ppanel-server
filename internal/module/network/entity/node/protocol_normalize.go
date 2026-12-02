@@ -13,6 +13,14 @@ func NormalizeProtocolForStorage(protocol Protocol) (Protocol, error) {
 	if !supportedRuntimeProtocol(protocol.Type) {
 		return Protocol{}, fmt.Errorf("unsupported protocol type: %s", protocol.Type)
 	}
+	// Common cleanup intentionally discards fields that are irrelevant to most
+	// protocols. Nowhere's contract is stricter: enabled configs carrying any
+	// unrelated option must be rejected rather than accepted after cleanup.
+	if protocol.Type == "nowhere" && protocol.Enable {
+		if err := validateNowhereUnsupportedOptions(protocol); err != nil {
+			return Protocol{}, err
+		}
+	}
 	normalizeProtocolNoopFields(&protocol)
 	normalizeProtocolPluginName(&protocol)
 	if protocol.Enable {
@@ -39,6 +47,10 @@ func SanitizeProtocolsForNodeDistribution(protocols []Protocol) []Protocol {
 		if err != nil || !protocol.Enable {
 			continue
 		}
+		// ECH config is consumed only by subscription clients. Nodes receive the
+		// inbound runtime projection and must not see client-only ECH settings.
+		protocol.EchEnable = false
+		protocol.EchServerName = ""
 		if sanitizeRuntimeProtocol(&protocol) {
 			result = append(result, protocol)
 		}
@@ -59,7 +71,7 @@ func normalizeProtocolType(raw string) string {
 
 func supportedRuntimeProtocol(protocol string) bool {
 	switch protocol {
-	case "shadowsocks", "shadowsocksr", "mieru", "hysteria", "anytls", "trojan", "vless", "vmess", "naive", "snell", "tuic":
+	case "shadowsocks", "shadowsocksr", "mieru", "hysteria", "anytls", "trojan", "vless", "vmess", "naive", "snell", "tuic", "nowhere":
 		return true
 	default:
 		return false
@@ -70,7 +82,11 @@ func normalizeProtocolNoopFields(protocol *Protocol) {
 	protocol.Security = normalizeNone(protocol.Security)
 	protocol.CertMode = normalizeNone(protocol.CertMode)
 	protocol.Flow = normalizeNone(protocol.Flow)
-	protocol.Obfs = normalizeNone(protocol.Obfs)
+	if protocol.Type == "nowhere" {
+		protocol.Obfs = strings.ToLower(strings.TrimSpace(protocol.Obfs))
+	} else {
+		protocol.Obfs = normalizeNone(protocol.Obfs)
+	}
 	protocol.Multiplex = normalizeMultiplex(protocol.Type, protocol.Multiplex)
 	protocol.Encryption = normalizeNone(protocol.Encryption)
 	if protocol.Security != "tls" {
@@ -190,6 +206,12 @@ func sanitizeRuntimeProtocol(protocol *Protocol) bool {
 			protocol.Obfs = ""
 		}
 		return protocol.Port > 0 && (protocol.Version == 5 || protocol.Version == 6)
+	case "nowhere":
+		protocol.Security = "tls"
+		clearTLSClient(protocol)
+		clearReality(protocol)
+		clearNowhereUnsupported(protocol)
+		return protocol.Port > 0 && protocol.Version == 3 && hasTLSCertificate(*protocol) && len(protocol.ALPN) == 1 && protocol.ALPN[0] == "nw3"
 	case "hysteria":
 		protocol.Security = "tls"
 		// The node rejects a multiplex value on QUIC inbounds.
@@ -276,95 +298,8 @@ func sanitizeRuntimeProtocol(protocol *Protocol) bool {
 }
 
 func validateRuntimeProtocol(protocol *Protocol) error {
-	switch protocol.Type {
-	case "hysteria", "naive", "tuic":
-		if protocol.Security != "tls" {
-			return fmt.Errorf("%s requires tls security", protocol.Type)
-		}
-	case "anytls", "trojan":
-		if protocol.Security != "tls" && protocol.Security != "reality" {
-			return fmt.Errorf("%s requires tls or reality security", protocol.Type)
-		}
-	case "mieru":
-		transport := strings.ToLower(strings.TrimSpace(protocol.Transport))
-		if transport == "" {
-			transport = strings.ToLower(strings.TrimSpace(protocol.Network))
-		}
-		if transport != "" && transport != "tcp" && transport != "udp" {
-			return fmt.Errorf("mieru requires tcp or udp transport")
-		}
-		switch protocol.Multiplex {
-		case "MULTIPLEXING_OFF", "MULTIPLEXING_LOW", "MULTIPLEXING_MIDDLE", "MULTIPLEXING_HIGH":
-		default:
-			return fmt.Errorf("mieru multiplex is invalid")
-		}
-	case "snell":
-		if protocol.Version == 0 {
-			protocol.Version = 5
-		}
-		protocol.Mode = strings.ToLower(strings.TrimSpace(protocol.Mode))
-		protocol.Transport = strings.ToLower(strings.TrimSpace(protocol.Transport))
-		protocol.Network = strings.ToLower(strings.TrimSpace(protocol.Network))
-		if protocol.Version != 5 && protocol.Version != 6 {
-			return fmt.Errorf("snell requires version 5 or 6")
-		}
-		// Every user authenticates with their own UUID as the PSK, so the
-		// listener key is obsolete for both versions.
-		protocol.ServerKey = ""
-		if protocol.Version == 5 {
-			if protocol.Mode != "" {
-				return fmt.Errorf("snell v5 does not support mode")
-			}
-			if protocol.Obfs != "" && protocol.Obfs != "http" && protocol.Obfs != "tls" {
-				return fmt.Errorf("snell obfs is invalid")
-			}
-		} else {
-			if protocol.Obfs != "" {
-				return fmt.Errorf("snell v6 does not support obfs")
-			}
-			mode := strings.ToLower(strings.TrimSpace(protocol.Mode))
-			if mode != "" && mode != "default" && mode != "unshaped" && mode != "unsafe-raw" {
-				return fmt.Errorf("snell mode is invalid")
-			}
-			protocol.Mode = mode
-		}
-		if protocol.Transport != "" && protocol.Transport != "tcp" || protocol.Network != "" && protocol.Network != "tcp" {
-			return fmt.Errorf("snell requires tcp transport")
-		}
-	case "shadowsocksr":
-		transport := strings.ToLower(strings.TrimSpace(protocol.Transport))
-		if transport == "" {
-			transport = strings.ToLower(strings.TrimSpace(protocol.Network))
-		}
-		switch transport {
-		case "", "both", "tcp,udp", "tcp+udp", "tcp", "udp":
-		default:
-			return fmt.Errorf("shadowsocksr network is invalid")
-		}
-		protocol.Transport = transport
-		protocol.Network = ""
-		protocol.Cipher = strings.ToLower(strings.TrimSpace(protocol.Cipher))
-		protocol.SSRProtocol = strings.ToLower(strings.TrimSpace(protocol.SSRProtocol))
-		protocol.Obfs = strings.ToLower(strings.TrimSpace(protocol.Obfs))
-		if !validShadowsocksrCipher(protocol.Cipher) {
-			return fmt.Errorf("shadowsocksr cipher is invalid")
-		}
-		if protocol.ServerKey == "" {
-			return fmt.Errorf("shadowsocksr requires server_key")
-		}
-		if !validShadowsocksrProtocol(protocol.SSRProtocol) {
-			return fmt.Errorf("shadowsocksr protocol is invalid")
-		}
-		if protocol.Obfs == "" {
-			protocol.Obfs = "plain"
-		}
-		if !validShadowsocksrObfs(protocol.Obfs) {
-			return fmt.Errorf("shadowsocksr obfs is invalid")
-		}
-		// Obfs only wraps TCP, so a UDP-only listener has nothing to obfuscate.
-		if protocol.Transport == "udp" && protocol.Obfs != "plain" {
-			return fmt.Errorf("shadowsocksr udp-only transport requires plain obfs")
-		}
+	if err := validateProtocolType(protocol); err != nil {
+		return err
 	}
 	if protocolRequiresTLSCertificate(*protocol) && !hasTLSCertificate(*protocol) {
 		return fmt.Errorf("%s requires sni and cert_mode", protocol.Type)
@@ -381,6 +316,203 @@ func validateRuntimeProtocol(protocol *Protocol) error {
 		if err := validateShadowsocksPlugin(protocol); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// validateProtocolType applies the rules of the protocol's own type,
+// normalizing the fields it defaults or canonicalizes.
+func validateProtocolType(protocol *Protocol) error {
+	switch protocol.Type {
+	case "nowhere":
+		return validateNowhere(protocol)
+	case "hysteria", "naive", "tuic":
+		if protocol.Security != "tls" {
+			return fmt.Errorf("%s requires tls security", protocol.Type)
+		}
+	case "anytls", "trojan":
+		if protocol.Security != "tls" && protocol.Security != "reality" {
+			return fmt.Errorf("%s requires tls or reality security", protocol.Type)
+		}
+	case "mieru":
+		return validateMieru(protocol)
+	case "snell":
+		return validateSnell(protocol)
+	case "shadowsocksr":
+		return validateShadowsocksr(protocol)
+	}
+	return nil
+}
+
+func validateNowhere(protocol *Protocol) error {
+	if protocol.Port == 0 {
+		return fmt.Errorf("nowhere requires a non-zero port")
+	}
+	if protocol.Security != "tls" {
+		return fmt.Errorf("nowhere requires tls security")
+	}
+	if protocol.Version == 0 {
+		protocol.Version = 3
+	}
+	if protocol.Version != 3 {
+		return fmt.Errorf("nowhere requires version 3")
+	}
+	network, err := normalizeNowhereNetwork(protocol.Network)
+	if err != nil {
+		return err
+	}
+	protocol.Network = network
+	if len(protocol.ALPN) == 0 {
+		protocol.ALPN = []string{"nw3"}
+	}
+	if len(protocol.ALPN) != 1 {
+		return fmt.Errorf("nowhere requires exactly one alpn value")
+	}
+	protocol.ALPN[0] = strings.TrimSpace(protocol.ALPN[0])
+	if protocol.ALPN[0] != "nw3" {
+		return fmt.Errorf("nowhere alpn must be nw3")
+	}
+	switch protocol.Obfs {
+	case "", "morph":
+		protocol.Obfs = "morph"
+	case "none":
+	default:
+		return fmt.Errorf("nowhere obfs must be morph or none")
+	}
+	protocol.SNI = strings.TrimSpace(protocol.SNI)
+	return validateNowhereUnsupportedOptions(*protocol)
+}
+
+func validateMieru(protocol *Protocol) error {
+	transport := strings.ToLower(strings.TrimSpace(protocol.Transport))
+	if transport == "" {
+		transport = strings.ToLower(strings.TrimSpace(protocol.Network))
+	}
+	if transport != "" && transport != "tcp" && transport != "udp" {
+		return fmt.Errorf("mieru requires tcp or udp transport")
+	}
+	switch protocol.Multiplex {
+	case "MULTIPLEXING_OFF", "MULTIPLEXING_LOW", "MULTIPLEXING_MIDDLE", "MULTIPLEXING_HIGH":
+		return nil
+	default:
+		return fmt.Errorf("mieru multiplex is invalid")
+	}
+}
+
+func validateSnell(protocol *Protocol) error {
+	if protocol.Version == 0 {
+		protocol.Version = 5
+	}
+	protocol.Mode = strings.ToLower(strings.TrimSpace(protocol.Mode))
+	protocol.Transport = strings.ToLower(strings.TrimSpace(protocol.Transport))
+	protocol.Network = strings.ToLower(strings.TrimSpace(protocol.Network))
+	if protocol.Version != 5 && protocol.Version != 6 {
+		return fmt.Errorf("snell requires version 5 or 6")
+	}
+	// Every user authenticates with their own UUID as the PSK, so the
+	// listener key is obsolete for both versions.
+	protocol.ServerKey = ""
+	if err := validateSnellObfuscation(protocol); err != nil {
+		return err
+	}
+	if protocol.Transport != "" && protocol.Transport != "tcp" || protocol.Network != "" && protocol.Network != "tcp" {
+		return fmt.Errorf("snell requires tcp transport")
+	}
+	return nil
+}
+
+// validateSnellObfuscation checks the traffic shaping of the version: obfs
+// for v5, the mode for v6.
+func validateSnellObfuscation(protocol *Protocol) error {
+	if protocol.Version == 5 {
+		if protocol.Mode != "" {
+			return fmt.Errorf("snell v5 does not support mode")
+		}
+		if protocol.Obfs != "" && protocol.Obfs != "http" && protocol.Obfs != "tls" {
+			return fmt.Errorf("snell obfs is invalid")
+		}
+		return nil
+	}
+	if protocol.Obfs != "" {
+		return fmt.Errorf("snell v6 does not support obfs")
+	}
+	mode := strings.ToLower(strings.TrimSpace(protocol.Mode))
+	if mode != "" && mode != "default" && mode != "unshaped" && mode != "unsafe-raw" {
+		return fmt.Errorf("snell mode is invalid")
+	}
+	protocol.Mode = mode
+	return nil
+}
+
+func validateShadowsocksr(protocol *Protocol) error {
+	transport := strings.ToLower(strings.TrimSpace(protocol.Transport))
+	if transport == "" {
+		transport = strings.ToLower(strings.TrimSpace(protocol.Network))
+	}
+	switch transport {
+	case "", "both", "tcp,udp", "tcp+udp", "tcp", "udp":
+	default:
+		return fmt.Errorf("shadowsocksr network is invalid")
+	}
+	protocol.Transport = transport
+	protocol.Network = ""
+	protocol.Cipher = strings.ToLower(strings.TrimSpace(protocol.Cipher))
+	protocol.SSRProtocol = strings.ToLower(strings.TrimSpace(protocol.SSRProtocol))
+	protocol.Obfs = strings.ToLower(strings.TrimSpace(protocol.Obfs))
+	if !validShadowsocksrCipher(protocol.Cipher) {
+		return fmt.Errorf("shadowsocksr cipher is invalid")
+	}
+	if protocol.ServerKey == "" {
+		return fmt.Errorf("shadowsocksr requires server_key")
+	}
+	if !validShadowsocksrProtocol(protocol.SSRProtocol) {
+		return fmt.Errorf("shadowsocksr protocol is invalid")
+	}
+	if protocol.Obfs == "" {
+		protocol.Obfs = "plain"
+	}
+	if !validShadowsocksrObfs(protocol.Obfs) {
+		return fmt.Errorf("shadowsocksr obfs is invalid")
+	}
+	// Obfs only wraps TCP, so a UDP-only listener has nothing to obfuscate.
+	if protocol.Transport == "udp" && protocol.Obfs != "plain" {
+		return fmt.Errorf("shadowsocksr udp-only transport requires plain obfs")
+	}
+	return nil
+}
+
+func normalizeNowhereNetwork(raw string) (string, error) {
+	value := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(raw), " ", ""))
+	switch value {
+	case "", "mix", "mixed", "both", "tcp,udp", "udp,tcp", "tcp+udp", "udp+tcp":
+		return "mix", nil
+	case "tcp":
+		return "tcp", nil
+	case "udp", "quic":
+		return "udp", nil
+	default:
+		return "", fmt.Errorf("nowhere network must be mix, tcp, or udp")
+	}
+}
+
+func validateNowhereUnsupportedOptions(protocol Protocol) error {
+	if protocol.Mode != "" || protocol.AllowInsecure || protocol.Fingerprint != "" ||
+		protocol.RealityServerAddr != "" || protocol.RealityServerPort != 0 || protocol.RealityPrivateKey != "" ||
+		protocol.RealityPublicKey != "" || protocol.RealityShortId != "" || protocol.Transport != "" ||
+		protocol.Host != "" || protocol.Path != "" || protocol.ServiceName != "" || protocol.Cipher != "" ||
+		protocol.ServerKey != "" || protocol.Plugin != "" || protocol.PluginOptions != nil || protocol.Flow != "" ||
+		protocol.UoT || protocol.UoTVersion != 0 || protocol.AcceptProxyProtocol || protocol.HopPorts != "" ||
+		protocol.HopInterval != 0 || protocol.ObfsPassword != "" || protocol.DisableSNI || protocol.ReduceRtt ||
+		protocol.Heartbeat != 0 || protocol.UDPRelayMode != "" || protocol.CongestionController != "" ||
+		protocol.QUICCongestionControl != "" || protocol.Multiplex != "" || protocol.PaddingScheme != "" ||
+		protocol.TrafficPattern != "" || protocol.UserHintIsMandatory || protocol.UpMbps != 0 || protocol.DownMbps != 0 ||
+		protocol.SSRProtocol != "" || protocol.ProtocolParam != "" || protocol.ObfsParam != "" ||
+		protocol.ObfsHost != "" || protocol.ObfsPath != "" || protocol.XhttpMode != "" || protocol.XhttpExtra != "" ||
+		protocol.Encryption != "" || protocol.EncryptionMode != "" || protocol.EncryptionRtt != "" ||
+		protocol.EncryptionTicket != "" || protocol.EncryptionServerPadding != "" ||
+		protocol.EncryptionPrivateKey != "" || protocol.EncryptionClientPadding != "" ||
+		protocol.EncryptionPassword != "" || protocol.EchEnable || protocol.EchServerName != "" {
+		return fmt.Errorf("nowhere contains unsupported protocol options")
 	}
 	return nil
 }
@@ -881,7 +1013,7 @@ func protocolRequiresTLSCertificate(protocol Protocol) bool {
 		return false
 	}
 	switch protocol.Type {
-	case "anytls", "hysteria", "naive", "trojan", "tuic", "vless", "vmess":
+	case "anytls", "hysteria", "naive", "nowhere", "trojan", "tuic", "vless", "vmess":
 		return true
 	default:
 		return false
@@ -910,6 +1042,36 @@ func clearReality(protocol *Protocol) {
 	protocol.RealityPrivateKey = ""
 	protocol.RealityPublicKey = ""
 	protocol.RealityShortId = ""
+}
+
+func clearNowhereUnsupported(protocol *Protocol) {
+	protocol.Mode = ""
+	protocol.Cipher = ""
+	protocol.ServerKey = ""
+	protocol.Plugin = ""
+	protocol.PluginOptions = nil
+	protocol.Flow = ""
+	protocol.UoT = false
+	protocol.UoTVersion = 0
+	protocol.AcceptProxyProtocol = false
+	protocol.DisableSNI = false
+	protocol.Multiplex = ""
+	protocol.TrafficPattern = ""
+	protocol.UserHintIsMandatory = false
+	protocol.UpMbps = 0
+	protocol.DownMbps = 0
+	protocol.SSRProtocol = ""
+	protocol.ProtocolParam = ""
+	protocol.ObfsParam = ""
+	protocol.Encryption = ""
+	protocol.EchEnable = false
+	protocol.EchServerName = ""
+	clearStreamTransport(protocol)
+	protocol.ObfsHost = ""
+	protocol.ObfsPath = ""
+	protocol.ObfsPassword = ""
+	clearQUICControls(protocol)
+	clearEncryption(protocol)
 }
 
 func clearStreamTransport(protocol *Protocol) {

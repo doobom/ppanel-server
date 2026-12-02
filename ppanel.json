@@ -92,6 +92,61 @@
                 }
             }
         },
+        "/healthz": {
+            "get": {
+                "description": "Reports that the process serves HTTP. It answers 200 whenever the listener is up, regardless of the database and Redis; use /readyz for those.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "common"
+                ],
+                "summary": "Liveness probe",
+                "responses": {
+                    "200": {
+                        "description": "status ok",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/readyz": {
+            "get": {
+                "description": "Reports whether the server can serve requests: the runtime bootstrap has loaded the settings and the database and Redis answer a ping (the ping result is cached for a few seconds). Otherwise it answers 503 with the reason.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "common"
+                ],
+                "summary": "Readiness probe",
+                "responses": {
+                    "200": {
+                        "description": "status ok",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "status unavailable with a reason",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/ads/": {
             "put": {
                 "security": [
@@ -1672,6 +1727,87 @@
                 }
             }
         },
+        "/v1/admin/log/admin/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Pages the administrators' audit trail: settings changes, marketing tasks, ticket actions and Telegram bot commands, with the acting administrator and the request they came from.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Filter admin action log",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "page",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "type": "integer",
+                        "name": "size",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "UserId narrows the trail to one administrator.",
+                        "name": "user_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/result.ResponseSuccessBean"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.FilterAdminActionLogResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
         "/v1/admin/log/balance/list": {
             "get": {
                 "security": [
@@ -1696,6 +1832,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -1712,6 +1853,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
@@ -1765,6 +1911,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -1781,6 +1932,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
@@ -1834,6 +1990,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -1850,6 +2011,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -1898,6 +2064,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -1914,6 +2085,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
@@ -1967,6 +2143,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -1983,6 +2164,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
@@ -2049,9 +2235,14 @@
                         "required": true
                     },
                     {
+                        "enum": [
+                            10,
+                            11
+                        ],
                         "type": "integer",
                         "name": "type",
-                        "in": "query"
+                        "in": "query",
+                        "required": true
                     }
                 ],
                 "responses": {
@@ -2100,6 +2291,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -2116,6 +2312,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -2131,6 +2332,166 @@
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/dto.FilterMobileLogResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/log/order/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Filter order creation logs",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "page",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "type": "integer",
+                        "name": "size",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "user_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/result.ResponseSuccessBean"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.FilterOrderLogResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/log/payment/unmatched/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Pages the payments a gateway confirmed that could not settle their order, with the order and trade numbers, the amount and the reason, for manual refunds.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Filter unmatched payment log",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "page",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "search",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "type": "integer",
+                        "name": "size",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "UserId narrows the list to one payer.",
+                        "name": "user_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/result.ResponseSuccessBean"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.FilterUnmatchedPaymentLogResponse"
                                         }
                                     }
                                 }
@@ -2164,6 +2525,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -2180,6 +2546,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
@@ -2233,6 +2604,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -2254,6 +2630,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -2374,6 +2755,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -2390,6 +2776,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
@@ -2448,6 +2839,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -2464,6 +2860,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
@@ -2517,6 +2918,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -2533,6 +2939,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
@@ -2591,6 +3002,11 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "name": "end_date",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "name": "page",
                         "in": "query",
@@ -2612,6 +3028,11 @@
                         "name": "size",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "name": "start_date",
+                        "in": "query"
                     },
                     {
                         "type": "integer",
@@ -2667,10 +3088,16 @@
                     {
                         "type": "integer",
                         "name": "page",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
                     },
                     {
+                        "enum": [
+                            1,
+                            2,
+                            3,
+                            4,
+                            5
+                        ],
                         "type": "integer",
                         "name": "scope",
                         "in": "query"
@@ -2679,10 +3106,17 @@
                         "maximum": 100,
                         "type": "integer",
                         "name": "size",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
                     },
                     {
+                        "enum": [
+                            0,
+                            1,
+                            2,
+                            3,
+                            4,
+                            5
+                        ],
                         "type": "integer",
                         "name": "status",
                         "in": "query"
@@ -2945,17 +3379,23 @@
                     {
                         "type": "integer",
                         "name": "page",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
                     },
                     {
                         "maximum": 100,
                         "type": "integer",
                         "name": "size",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
                     },
                     {
+                        "enum": [
+                            0,
+                            1,
+                            2,
+                            3,
+                            4,
+                            5
+                        ],
                         "type": "integer",
                         "name": "status",
                         "in": "query"
@@ -4746,42 +5186,6 @@
                 }
             }
         },
-        "/v1/admin/system/module": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "admin"
-                ],
-                "summary": "Get Module Config",
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "allOf": [
-                                {
-                                    "$ref": "#/definitions/result.ResponseSuccessBean"
-                                },
-                                {
-                                    "type": "object",
-                                    "properties": {
-                                        "data": {
-                                            "$ref": "#/definitions/dto.ModuleConfig"
-                                        }
-                                    }
-                                }
-                            ]
-                        }
-                    }
-                }
-            }
-        },
         "/v1/admin/system/node_config": {
             "get": {
                 "security": [
@@ -5732,7 +6136,7 @@
             }
         },
         "/v1/admin/tool/restart": {
-            "get": {
+            "post": {
                 "security": [
                     {
                         "BearerAuth": []
@@ -7060,6 +7464,151 @@
                 }
             }
         },
+        "/v1/admin/withdrawal/list": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Get withdrawal list",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "name": "page",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "maximum": 100,
+                        "type": "integer",
+                        "name": "size",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            0,
+                            1,
+                            2
+                        ],
+                        "type": "integer",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "user_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/result.ResponseSuccessBean"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.GetWithdrawalListResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/admin/withdrawal/status": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "admin"
+                ],
+                "summary": "Review withdrawal",
+                "parameters": [
+                    {
+                        "description": "Request parameters",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ReviewWithdrawalRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/result.ResponseSuccessBean"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/app/ws/{userid}/{identifier}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Upgrades the connection to the signed-in user's device socket. The client sends \"ping\" (or \"heartbeat\") as its heartbeat and is answered \"ping\"; the server pushes JSON messages such as {\"method\":\"subscribe_update\"}, {\"method\":\"kicked_device\"} and {\"method\":\"kicked_admin\"}.",
+                "tags": [
+                    "user"
+                ],
+                "summary": "Device WebSocket",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "User ID of the signed-in user",
+                        "name": "userid",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Device identifier",
+                        "name": "identifier",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "101": {
+                        "description": "Switching Protocols",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/auth/check": {
             "get": {
                 "consumes": [
@@ -7197,6 +7746,7 @@
         },
         "/v1/auth/login/device": {
             "post": {
+                "description": "When device security is enabled, requests and response data use a signed data/time/sign envelope. Each request needs a fresh nonce; see docs/design/device-authentication.md. The User-Agent is read from the HTTP header.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7330,6 +7880,7 @@
         },
         "/v1/auth/oauth/login": {
             "post": {
+                "description": "Starts a sign-in through the provider and answers with its authorization URL. The optional nonce, a random value the client keeps for this sign-in, must be sent again to /v1/auth/oauth/login/token, which then completes only the sign-in this client started. Methods that redirect the browser to the given redirect (apple, telegram) require it to stay on the configured site host, or on the host this request was made to while no site host is configured.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7375,6 +7926,7 @@
         },
         "/v1/auth/oauth/login/token": {
             "post": {
+                "description": "Completes a sign-in with the provider's callback and answers with the session token. A sign-in started with a nonce (/v1/auth/oauth/login) is completed only with the same nonce; one started without is completed only without.",
                 "consumes": [
                     "application/json"
                 ],
@@ -8866,6 +9418,12 @@
                         "name": "order_no",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Guest checkout capability; preferred over the checkout_token query parameter",
+                        "name": "X-Checkout-Token",
+                        "in": "header"
                     }
                 ],
                 "responses": {
@@ -9490,6 +10048,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Binds the email address proven by the code sent to it. Replacing the one the account already has also requires the current password (password), or, for an account without a password, the security code sent to the current email address (current_code), and ends every session of the account.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9528,6 +10087,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Binds the phone number proven by the code sent to it. Replacing the one the account already has also requires the current password (password), or, for an account without a password, the security code sent to the current phone number (current_code), and ends every session of the account.",
                 "consumes": [
                     "application/json"
                 ],
@@ -9913,6 +10473,30 @@
                 }
             }
         },
+        "/v1/public/user/logout": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "user"
+                ],
+                "summary": "Logout",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/result.ResponseSuccessBean"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/public/user/notify": {
             "put": {
                 "security": [
@@ -9994,6 +10578,7 @@
                         "BearerAuth": []
                     }
                 ],
+                "description": "Sets the account's password and ends every session of the account. Changing an existing password requires the current one (old_password); setting the first password of an account with a bound email or phone number requires the security code sent to it (current_code); an account with neither sets it with the session alone. The response lists the third-party sign-in methods (OAuth providers, Telegram) still bound to the account, which the change does not remove.",
                 "consumes": [
                     "application/json"
                 ],
@@ -10019,7 +10604,19 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/result.ResponseSuccessBean"
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/result.ResponseSuccessBean"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.UpdateUserPasswordResponse"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     }
                 }
@@ -10509,6 +11106,48 @@
                 }
             }
         },
+        "/v1/server/alivelist": {
+            "get": {
+                "security": [
+                    {
+                        "NodeSecret": []
+                    }
+                ],
+                "produces": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "tags": [
+                    "node"
+                ],
+                "summary": "Get online device counts",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "protocol",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "secret_key",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "server_id",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.GetServerAliveListResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/v1/server/config": {
             "get": {
                 "security": [
@@ -10549,6 +11188,46 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/dto.GetServerConfigResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v1/server/device": {
+            "post": {
+                "security": [
+                    {
+                        "NodeSecret": []
+                    }
+                ],
+                "consumes": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "produces": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "tags": [
+                    "node"
+                ],
+                "summary": "Claim an online device slot",
+                "parameters": [
+                    {
+                        "description": "Device claim",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ClaimServerDeviceRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ClaimServerDeviceResponse"
                         }
                     }
                 }
@@ -10615,6 +11294,12 @@
                 "summary": "Push user Traffic",
                 "parameters": [
                     {
+                        "type": "string",
+                        "description": "Stable ID of this immutable traffic batch, reused on retry",
+                        "name": "Idempotency-Key",
+                        "in": "header"
+                    },
+                    {
                         "description": "Request parameters",
                         "name": "request",
                         "in": "body",
@@ -10627,6 +11312,12 @@
                 "responses": {
                     "200": {
                         "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/result.ResponseSuccessBean"
+                        }
+                    },
+                    "409": {
+                        "description": "Batch ID reused with different traffic",
                         "schema": {
                             "$ref": "#/definitions/result.ResponseSuccessBean"
                         }
@@ -11170,9 +11861,518 @@
                     }
                 }
             }
+        },
+        "/v2/server/{server_id}/listeners/{listener_id}/alivelist": {
+            "get": {
+                "security": [
+                    {
+                        "NodeSecret": []
+                    }
+                ],
+                "produces": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "tags": [
+                    "node"
+                ],
+                "summary": "Get online device counts",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "protocol",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "secret_key",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "server_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Server ID",
+                        "name": "server_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Listener ID",
+                        "name": "listener_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Applied listener configuration revision",
+                        "name": "X-PPanel-Listener-Revision",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.GetServerAliveListResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v2/server/{server_id}/listeners/{listener_id}/config": {
+            "get": {
+                "security": [
+                    {
+                        "NodeSecret": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "tags": [
+                    "node"
+                ],
+                "summary": "Get server config",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "protocol",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "secret_key",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "server_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Server ID",
+                        "name": "server_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Listener ID",
+                        "name": "listener_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Applied listener configuration revision",
+                        "name": "X-PPanel-Listener-Revision",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/result.ResponseSuccessBean"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/dto.QueryServerConfigResponse"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        "/v2/server/{server_id}/listeners/{listener_id}/device": {
+            "post": {
+                "security": [
+                    {
+                        "NodeSecret": []
+                    }
+                ],
+                "consumes": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "produces": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "tags": [
+                    "node"
+                ],
+                "summary": "Claim an online device slot",
+                "parameters": [
+                    {
+                        "description": "Device claim",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ClaimServerDeviceRequest"
+                        }
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Server ID",
+                        "name": "server_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Listener ID",
+                        "name": "listener_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Applied listener configuration revision",
+                        "name": "X-PPanel-Listener-Revision",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ClaimServerDeviceResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v2/server/{server_id}/listeners/{listener_id}/online": {
+            "post": {
+                "security": [
+                    {
+                        "NodeSecret": []
+                    }
+                ],
+                "consumes": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "produces": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "tags": [
+                    "node"
+                ],
+                "summary": "Push online users",
+                "parameters": [
+                    {
+                        "description": "Request parameters",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.OnlineUsersRequest"
+                        }
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Server ID",
+                        "name": "server_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Listener ID",
+                        "name": "listener_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Applied listener configuration revision",
+                        "name": "X-PPanel-Listener-Revision",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/result.ResponseSuccessBean"
+                        }
+                    }
+                }
+            }
+        },
+        "/v2/server/{server_id}/listeners/{listener_id}/traffic": {
+            "post": {
+                "security": [
+                    {
+                        "NodeSecret": []
+                    }
+                ],
+                "consumes": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "produces": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "tags": [
+                    "node"
+                ],
+                "summary": "Push user Traffic",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Stable ID of this immutable traffic batch, reused on retry",
+                        "name": "Idempotency-Key",
+                        "in": "header",
+                        "required": true
+                    },
+                    {
+                        "description": "Request parameters",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ServerPushUserTrafficRequest"
+                        }
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Server ID",
+                        "name": "server_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Listener ID",
+                        "name": "listener_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Applied listener configuration revision",
+                        "name": "X-PPanel-Listener-Revision",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/result.ResponseSuccessBean"
+                        }
+                    },
+                    "409": {
+                        "description": "Batch ID reused with different traffic",
+                        "schema": {
+                            "$ref": "#/definitions/result.ResponseSuccessBean"
+                        }
+                    }
+                }
+            }
+        },
+        "/v2/server/{server_id}/listeners/{listener_id}/users": {
+            "get": {
+                "security": [
+                    {
+                        "NodeSecret": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "tags": [
+                    "node"
+                ],
+                "summary": "Get user list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "name": "protocol",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "name": "secret_key",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "name": "server_id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Server ID",
+                        "name": "server_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Listener ID",
+                        "name": "listener_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Applied listener configuration revision",
+                        "name": "X-PPanel-Listener-Revision",
+                        "in": "header",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dto.GetServerUserListResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/v2/server/{server_id}/status": {
+            "post": {
+                "security": [
+                    {
+                        "NodeSecret": []
+                    }
+                ],
+                "consumes": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "produces": [
+                    "application/json",
+                    "application/protobuf"
+                ],
+                "tags": [
+                    "node"
+                ],
+                "summary": "Push server status",
+                "parameters": [
+                    {
+                        "description": "Request parameters",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/dto.ServerPushStatusRequest"
+                        }
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Server ID",
+                        "name": "server_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/result.ResponseSuccessBean"
+                        }
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "dto.AdminActionLog": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "client_ip": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "integer"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
+                },
+                "object": {
+                    "type": "string"
+                },
+                "object_id": {
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "telegram_sender_id": {
+                    "type": "integer"
+                },
+                "timestamp": {
+                    "type": "integer"
+                },
+                "user_agent": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.Ads": {
             "type": "object",
             "properties": {
@@ -11275,11 +12475,35 @@
         "dto.BalanceLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
                 "amount": {
                     "type": "integer"
                 },
                 "balance": {
                     "type": "integer"
+                },
+                "client_ip": {
+                    "type": "string"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
                 },
                 "order_no": {
                     "type": "string"
@@ -11289,6 +12513,9 @@
                 },
                 "type": {
                     "type": "integer"
+                },
+                "user_agent": {
+                    "type": "string"
                 },
                 "user_id": {
                     "type": "integer"
@@ -11392,7 +12619,11 @@
                 "limit": {
                     "type": "integer"
                 },
+                "recipient_count": {
+                    "type": "integer"
+                },
                 "recipients": {
+                    "description": "Recipients lists the first recorded recipients, one per line, and\nsays how many more there are; RecipientCount is the whole audience,\nthe additional addresses included.",
                     "type": "string"
                 },
                 "register_end_time": {
@@ -11435,7 +12666,8 @@
                         "google",
                         "apple",
                         "telegram",
-                        "github"
+                        "github",
+                        "facebook"
                     ]
                 }
             }
@@ -11453,7 +12685,8 @@
                         "google",
                         "apple",
                         "telegram",
-                        "github"
+                        "github",
+                        "facebook"
                     ]
                 },
                 "redirect": {
@@ -11563,6 +12796,41 @@
                 }
             }
         },
+        "dto.ClaimServerDeviceRequest": {
+            "type": "object",
+            "required": [
+                "ip",
+                "uid"
+            ],
+            "properties": {
+                "ip": {
+                    "type": "string"
+                },
+                "protocol": {
+                    "type": "string"
+                },
+                "secret_key": {
+                    "type": "string"
+                },
+                "server_id": {
+                    "type": "integer"
+                },
+                "uid": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.ClaimServerDeviceResponse": {
+            "type": "object",
+            "properties": {
+                "allowed": {
+                    "type": "boolean"
+                },
+                "ttl_seconds": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.CloseOrderRequest": {
             "type": "object",
             "required": [
@@ -11577,8 +12845,32 @@
         "dto.CommissionLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
                 "amount": {
                     "type": "integer"
+                },
+                "client_ip": {
+                    "type": "string"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
                 },
                 "order_no": {
                     "type": "string"
@@ -11589,6 +12881,9 @@
                 "type": {
                     "type": "integer"
                 },
+                "user_agent": {
+                    "type": "string"
+                },
                 "user_id": {
                     "type": "integer"
                 }
@@ -11597,7 +12892,8 @@
         "dto.CommissionWithdrawRequest": {
             "type": "object",
             "required": [
-                "amount"
+                "amount",
+                "content"
             ],
             "properties": {
                 "amount": {
@@ -11605,7 +12901,8 @@
                     "maximum": 2000000000
                 },
                 "content": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 4000
                 }
             }
         },
@@ -11705,6 +13002,11 @@
         },
         "dto.CreateBatchSendEmailTaskRequest": {
             "type": "object",
+            "required": [
+                "content",
+                "scope",
+                "subject"
+            ],
             "properties": {
                 "additional": {
                     "type": "string"
@@ -11719,16 +13021,26 @@
                     "type": "integer"
                 },
                 "register_end_time": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "register_start_time": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "scheduled": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "scope": {
-                    "type": "integer"
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5
+                    ]
                 },
                 "subject": {
                     "type": "string"
@@ -11816,6 +13128,9 @@
                 "enabled": {
                     "type": "boolean"
                 },
+                "listener_id": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -11885,7 +13200,8 @@
                 },
                 "quantity": {
                     "type": "integer",
-                    "maximum": 1000
+                    "maximum": 1000,
+                    "minimum": 1
                 },
                 "status": {
                     "type": "integer"
@@ -11894,12 +13210,23 @@
                     "type": "integer"
                 },
                 "trade_no": {
+                    "description": "TradeNo is refused when set: the gateway assigns it when the order is\npaid, and Stripe and Cryptomus read it as their own payment identifier.",
                     "type": "string"
                 },
                 "type": {
-                    "type": "integer"
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2,
+                        3,
+                        4
+                    ]
                 },
                 "user_id": {
+                    "type": "integer"
+                },
+                "user_subscribe_id": {
+                    "description": "UserSubscribeId is the user subscription a renewal (type 2) or traffic\nreset (type 3) order applies to; required for those types.",
                     "type": "integer"
                 }
             }
@@ -11953,10 +13280,16 @@
                     "type": "integer"
                 },
                 "end_time": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "gift_type": {
-                    "type": "integer"
+                    "type": "integer",
+                    "enum": [
+                        0,
+                        1,
+                        2
+                    ]
                 },
                 "gift_value": {
                     "type": "integer"
@@ -11968,7 +13301,8 @@
                     "type": "boolean"
                 },
                 "start_time": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "subscribers": {
                     "type": "array",
@@ -11990,6 +13324,9 @@
                 "country": {
                     "type": "string"
                 },
+                "listener_mode": {
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -12007,6 +13344,10 @@
         "dto.CreateSubscribeApplicationRequest": {
             "type": "object",
             "properties": {
+                "default_params": {
+                    "description": "DefaultParams holds the template params this client should receive when the\nsubscription URL does not carry them, in query-string form such as\n\"mode=rule\u0026emoji=1\".",
+                    "type": "string"
+                },
                 "description": {
                     "type": "string"
                 },
@@ -12140,16 +13481,22 @@
             ],
             "properties": {
                 "content": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 65535
                 },
                 "from": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "ticket_id": {
                     "type": "integer"
                 },
                 "type": {
-                    "type": "integer"
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2
+                    ]
                 }
             }
         },
@@ -12204,7 +13551,8 @@
                     "type": "string"
                 },
                 "referral_percentage": {
-                    "type": "integer"
+                    "type": "integer",
+                    "maximum": 100
                 },
                 "telephone": {
                     "type": "string"
@@ -12233,29 +13581,46 @@
         },
         "dto.CreateUserTicketFollowRequest": {
             "type": "object",
+            "required": [
+                "content",
+                "ticket_id"
+            ],
             "properties": {
                 "content": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 65535
                 },
                 "from": {
-                    "type": "string"
+                    "description": "From is ignored: the author is always the ticket owner.",
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "ticket_id": {
                     "type": "integer"
                 },
                 "type": {
-                    "type": "integer"
+                    "type": "integer",
+                    "enum": [
+                        0,
+                        1,
+                        2
+                    ]
                 }
             }
         },
         "dto.CreateUserTicketRequest": {
             "type": "object",
+            "required": [
+                "title"
+            ],
             "properties": {
                 "description": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 10000
                 },
                 "title": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 }
             }
         },
@@ -12419,6 +13784,7 @@
                     "type": "boolean"
                 },
                 "only_real_device": {
+                    "description": "Requires authenticated device transport, not hardware attestation.",
                     "type": "boolean"
                 },
                 "show_ads": {
@@ -12429,20 +13795,17 @@
         "dto.DeviceLoginRequest": {
             "type": "object",
             "required": [
-                "identifier",
-                "user_agent"
+                "identifier"
             ],
             "properties": {
                 "cf_token": {
                     "type": "string"
                 },
                 "identifier": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                 },
                 "invite": {
-                    "type": "string"
-                },
-                "user_agent": {
                     "type": "string"
                 }
             }
@@ -12661,6 +14024,20 @@
                 }
             }
         },
+        "dto.FilterAdminActionLogResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.AdminActionLog"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.FilterBalanceLogResponse": {
             "type": "object",
             "properties": {
@@ -12759,6 +14136,20 @@
                 }
             }
         },
+        "dto.FilterOrderLogResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.OrderLog"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.FilterRegisterLogResponse": {
             "type": "object",
             "properties": {
@@ -12795,6 +14186,9 @@
                     "items": {
                         "$ref": "#/definitions/dto.Server"
                     }
+                },
+                "listener_id_supported": {
+                    "type": "boolean"
                 },
                 "total": {
                     "type": "integer"
@@ -12850,6 +14244,20 @@
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/dto.TrafficLogDetails"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.FilterUnmatchedPaymentLogResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.UnmatchedPaymentLog"
                     }
                 },
                 "total": {
@@ -12957,6 +14365,9 @@
         },
         "dto.GetBatchSendEmailTaskStatusRequest": {
             "type": "object",
+            "required": [
+                "id"
+            ],
             "properties": {
                 "id": {
                     "type": "integer"
@@ -13148,7 +14559,13 @@
         },
         "dto.GetPreSendEmailCountRequest": {
             "type": "object",
+            "required": [
+                "scope"
+            ],
             "properties": {
+                "additional": {
+                    "type": "string"
+                },
                 "register_end_time": {
                     "type": "integer"
                 },
@@ -13156,7 +14573,14 @@
                     "type": "integer"
                 },
                 "scope": {
-                    "type": "integer"
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5
+                    ]
                 }
             }
         },
@@ -13165,6 +14589,18 @@
             "properties": {
                 "count": {
                     "type": "integer"
+                }
+            }
+        },
+        "dto.GetServerAliveListResponse": {
+            "type": "object",
+            "properties": {
+                "alive": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer",
+                        "format": "int64"
+                    }
                 }
             }
         },
@@ -13462,14 +14898,52 @@
                 }
             }
         },
+        "dto.GetWithdrawalListResponse": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.WithdrawalLog"
+                    }
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.GiftLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
                 "amount": {
                     "type": "integer"
                 },
                 "balance": {
                     "type": "integer"
+                },
+                "client_ip": {
+                    "type": "string"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
                 },
                 "order_no": {
                     "type": "string"
@@ -13485,6 +14959,9 @@
                 },
                 "type": {
                     "type": "integer"
+                },
+                "user_agent": {
+                    "type": "string"
                 },
                 "user_id": {
                     "type": "integer"
@@ -13516,6 +14993,9 @@
                 },
                 "referral_percentage": {
                     "type": "integer"
+                },
+                "withdrawal_method": {
+                    "type": "string"
                 }
             }
         },
@@ -13535,18 +15015,45 @@
         },
         "dto.LogSetting": {
             "type": "object",
+            "required": [
+                "auto_clear",
+                "clear_days"
+            ],
             "properties": {
                 "auto_clear": {
                     "type": "boolean"
                 },
                 "clear_days": {
-                    "type": "integer"
+                    "type": "integer",
+                    "maximum": 3650,
+                    "minimum": 7
                 }
             }
         },
         "dto.LoginLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
+                },
                 "login_ip": {
                     "type": "string"
                 },
@@ -13570,6 +15077,13 @@
         "dto.LoginResponse": {
             "type": "object",
             "properties": {
+                "third_party_bindings": {
+                    "description": "ThirdPartyBindings lists the types of the third-party sign-in methods\n(OAuth providers, Telegram) still bound to the account after a\npassword reset, so the client can show them: a binding made during a\ncompromise keeps signing in until its owner removes it. Empty for\nevery other sign-in.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "token": {
                     "type": "string"
                 }
@@ -13578,12 +15092,36 @@
         "dto.MessageLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
+                "client_ip": {
+                    "type": "string"
+                },
                 "content": {},
                 "created_at": {
                     "type": "integer"
                 },
                 "id": {
                     "type": "integer"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
                 },
                 "platform": {
                     "type": "string"
@@ -13599,6 +15137,9 @@
                 },
                 "type": {
                     "type": "integer"
+                },
+                "user_agent": {
+                    "type": "string"
                 }
             }
         },
@@ -13619,23 +15160,6 @@
                 }
             }
         },
-        "dto.ModuleConfig": {
-            "type": "object",
-            "properties": {
-                "secret": {
-                    "description": "通讯密钥",
-                    "type": "string"
-                },
-                "service_name": {
-                    "description": "服务名称",
-                    "type": "string"
-                },
-                "service_version": {
-                    "description": "服务版本",
-                    "type": "string"
-                }
-            }
-        },
         "dto.Node": {
             "type": "object",
             "properties": {
@@ -13650,6 +15174,9 @@
                 },
                 "id": {
                     "type": "integer"
+                },
+                "listener_id": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"
@@ -13877,6 +15404,11 @@
                     "description": "google, facebook, apple, telegram, github etc.",
                     "type": "string"
                 },
+                "nonce": {
+                    "description": "Nonce is an optional random value the client generates and keeps (for\nexample in session storage) for this sign-in; it is presented again on\nthe token exchange, so a sign-in another browser started cannot be\ncompleted in this one. At least 16 random characters are recommended.",
+                    "type": "string",
+                    "maxLength": 128
+                },
                 "redirect": {
                     "type": "string"
                 }
@@ -13893,9 +15425,17 @@
                 "cf_token": {
                     "type": "string"
                 },
+                "invite": {
+                    "type": "string"
+                },
                 "method": {
                     "description": "google, facebook, apple, telegram, github etc.",
                     "type": "string"
+                },
+                "nonce": {
+                    "description": "Nonce is the value the client sent when it started this sign-in; a\nsign-in started with a nonce is completed only with the same one, and\none started without a nonce only without one.",
+                    "type": "string",
+                    "maxLength": 128
                 }
             }
         },
@@ -13997,6 +15537,10 @@
                 },
                 "user_id": {
                     "type": "integer"
+                },
+                "user_subscribe_id": {
+                    "description": "UserSubscribeId is the user subscription a renewal or traffic reset\norder applies to; zero for other orders and for orders created before\nit was recorded.",
+                    "type": "integer"
                 }
             }
         },
@@ -14062,6 +15606,90 @@
                 },
                 "updated_at": {
                     "type": "integer"
+                },
+                "user_id": {
+                    "type": "integer"
+                },
+                "user_subscribe_id": {
+                    "description": "UserSubscribeId is the user subscription a renewal or traffic reset\norder applies to; zero for other orders and for orders created before\nit was recorded.",
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.OrderLog": {
+            "type": "object",
+            "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
+                "amount": {
+                    "type": "integer"
+                },
+                "client_ip": {
+                    "type": "string"
+                },
+                "coupon_discount": {
+                    "type": "integer"
+                },
+                "discount": {
+                    "type": "integer"
+                },
+                "fee_amount": {
+                    "type": "integer"
+                },
+                "gift_amount": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
+                },
+                "method": {
+                    "type": "string"
+                },
+                "order_no": {
+                    "type": "string"
+                },
+                "order_type": {
+                    "type": "integer"
+                },
+                "payment_id": {
+                    "type": "integer"
+                },
+                "price": {
+                    "type": "integer"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "subscribe_id": {
+                    "type": "integer"
+                },
+                "timestamp": {
+                    "type": "integer"
+                },
+                "user_agent": {
+                    "type": "string"
                 },
                 "user_id": {
                     "type": "integer"
@@ -14251,7 +15879,11 @@
             ],
             "properties": {
                 "auth_type": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "email",
+                        "mobile"
+                    ]
                 },
                 "coupon": {
                     "type": "string"
@@ -14395,7 +16027,7 @@
             "type": "object",
             "properties": {
                 "template": {
-                    "description": "预览的模板内容",
+                    "description": "The rendered template preview",
                     "type": "string"
                 }
             }
@@ -14412,265 +16044,271 @@
             "type": "object",
             "properties": {
                 "accept_proxy_protocol": {
-                    "description": "监听器通用兼容字段：是否接收 PROXY protocol；当前节点入站尚未统一启用。",
+                    "description": "Listener compatibility: whether to accept the PROXY protocol; node inbounds do not all enable it yet.",
                     "type": "boolean"
                 },
                 "allow_insecure": {
-                    "description": "TLS 客户端兼容字段：允许跳过证书校验；入站配置通常不消费，不能作为服务端证书配置使用。",
+                    "description": "TLS client compatibility: allows skipping certificate verification; inbound configurations usually ignore it, and it is not a server certificate setting.",
                     "type": "boolean"
                 },
                 "alpn": {
-                    "description": "TLS/HTTP/QUIC 协议通用字段：TLS ALPN 列表，当前主要用于 VLESS、VMess、Trojan、TUIC。",
+                    "description": "TLS/HTTP/QUIC protocols: the TLS ALPN list; Nowhere requires exactly nw3.",
                     "type": "array",
                     "items": {
                         "type": "string"
                     }
                 },
                 "cert_dns_env": {
-                    "description": "TLS 协议通用字段：cert_mode=dns 时传给 DNS 服务商的环境变量/凭据配置。",
+                    "description": "TLS protocols: the environment variables (credentials) passed to the DNS provider with cert_mode=dns.",
                     "type": "string"
                 },
                 "cert_dns_provider": {
-                    "description": "TLS 协议通用字段：cert_mode=dns 时使用的 DNS 服务商标识。",
+                    "description": "TLS protocols: the DNS provider used with cert_mode=dns.",
                     "type": "string"
                 },
                 "cert_mode": {
-                    "description": "TLS 协议通用字段：证书来源模式，支持 file、self、http、dns；none 表示不配置证书。",
+                    "description": "TLS protocols: the certificate source, file, self, http or dns; none configures no certificate.",
+                    "type": "string"
+                },
+                "certificate_slot": {
                     "type": "string"
                 },
                 "cipher": {
-                    "description": "Shadowsocks/SSR 共用字段：Shadowsocks method 或 SSR cipher。",
+                    "description": "Shadowsocks/SSR: the Shadowsocks method or the SSR cipher.",
                     "type": "string"
                 },
                 "congestion_controller": {
-                    "description": "QUIC 协议共用字段：TUIC 的主拥塞控制字段，也是 Naive 的旧字段别名。",
+                    "description": "QUIC protocols: TUIC's congestion control field, and the legacy alias of Naive's.",
                     "type": "string"
                 },
                 "disable_sni": {
-                    "description": "TLS 客户端兼容字段：禁用 SNI；当前服务端入站不消费。",
+                    "description": "TLS client compatibility: disables SNI; server inbounds currently ignore it.",
                     "type": "boolean"
                 },
                 "down_mbps": {
-                    "description": "Hysteria2 专属字段：服务端下行带宽参数，单位为 Mbps。",
+                    "description": "Hysteria2 only: the server's download bandwidth in Mbps.",
                     "type": "integer"
                 },
                 "ech_enable": {
-                    "description": "TLS ECH 兼容字段：是否启用 Encrypted ClientHello；当前节点入站尚未实现。",
+                    "description": "Subscription clients: whether Encrypted ClientHello is enabled; left out of the configuration distributed to the nodes.",
                     "type": "boolean"
                 },
                 "ech_server_name": {
-                    "description": "TLS ECH 兼容字段：ECH 外层 ServerName；当前节点入站尚未实现。",
+                    "description": "Subscription clients: the outer ECH server name; left out of the configuration distributed to the nodes.",
                     "type": "string"
                 },
                 "enable": {
-                    "description": "通用字段：是否启用该入站协议。",
+                    "description": "Common: whether the inbound protocol is enabled.",
                     "type": "boolean"
                 },
                 "encryption": {
-                    "description": "VLESS Encryption 专属字段：加密套件，如 none、mlkem768x25519plus。",
+                    "description": "VLESS Encryption only: the cipher suite, such as none or mlkem768x25519plus.",
                     "type": "string"
                 },
                 "encryption_client_padding": {
-                    "description": "VLESS Encryption 客户端信息字段：客户端方向 padding 规则，用于订阅输出。",
+                    "description": "VLESS Encryption client information: the padding rules of the client direction, for the subscription output.",
                     "type": "string"
                 },
                 "encryption_mode": {
-                    "description": "VLESS Encryption 专属字段：密钥封装模式，如 native、xorpub、random。",
+                    "description": "VLESS Encryption only: the key encapsulation mode, such as native, xorpub or random.",
                     "type": "string"
                 },
                 "encryption_password": {
-                    "description": "VLESS Encryption 客户端信息字段：1-RTT/派生认证密码，用于订阅输出。",
+                    "description": "VLESS Encryption client information: the 1-RTT (derived) authentication password, for the subscription output.",
                     "type": "string"
                 },
                 "encryption_private_key": {
-                    "description": "VLESS Encryption 服务端专属字段：ML-KEM/X25519 私钥材料。",
+                    "description": "VLESS Encryption, server side only: the ML-KEM/X25519 private key material.",
                     "type": "string"
                 },
                 "encryption_rtt": {
-                    "description": "VLESS Encryption 专属字段：握手往返模式，取值 0rtt 或 1rtt。",
+                    "description": "VLESS Encryption only: the handshake round-trip mode, 0rtt or 1rtt.",
                     "type": "string"
                 },
                 "encryption_server_padding": {
-                    "description": "VLESS Encryption 服务端专属字段：服务端方向 padding 规则。",
+                    "description": "VLESS Encryption, server side only: the padding rules of the server direction.",
                     "type": "string"
                 },
                 "encryption_ticket": {
-                    "description": "VLESS Encryption 服务端专属字段：0-RTT ticket。",
+                    "description": "VLESS Encryption, server side only: the 0-RTT ticket.",
                     "type": "string"
                 },
                 "fingerprint": {
-                    "description": "TLS 客户端兼容字段：uTLS 指纹；当前节点入站不消费，仅为出站/旧配置兼容保留。",
+                    "description": "TLS client compatibility: the uTLS fingerprint; node inbounds currently ignore it, it is kept only for outbound and legacy configurations.",
                     "type": "string"
                 },
                 "flow": {
-                    "description": "VLESS 专属字段：XTLS Vision 流控模式，当前有效值为 xtls-rprx-vision。",
+                    "description": "VLESS only: the XTLS Vision flow control; xtls-rprx-vision is currently the only valid value.",
                     "type": "string"
                 },
                 "heartbeat": {
-                    "description": "TUIC 专属字段：连接心跳间隔，单位为秒；0 使用节点默认值。",
+                    "description": "TUIC only: the connection heartbeat interval in seconds; 0 uses the node's default.",
                     "type": "integer"
                 },
                 "hop_interval": {
-                    "description": "Hysteria2/TUIC 类 QUIC 协议字段：端口跳跃时间间隔；当前节点入站尚未启用该能力。",
+                    "description": "Hysteria2/TUIC-style QUIC protocols: the port hopping interval; node inbounds do not enable port hopping yet.",
                     "type": "integer"
                 },
                 "hop_ports": {
-                    "description": "Hysteria2/TUIC 类 QUIC 协议字段：端口跳跃范围；当前节点入站尚未启用该能力。",
+                    "description": "Hysteria2/TUIC-style QUIC protocols: the port hopping range; node inbounds do not enable port hopping yet.",
                     "type": "string"
                 },
                 "host": {
-                    "description": "VLESS/VMess/Trojan 传输字段：WebSocket、HTTPUpgrade 或 XHTTP 的 Host。",
+                    "description": "VLESS/VMess/Trojan transport: the Host of WebSocket, HTTPUpgrade or XHTTP.",
+                    "type": "string"
+                },
+                "listener_id": {
                     "type": "string"
                 },
                 "mode": {
-                    "description": "Snell 专属字段：Snell v6 的工作模式；其他协议不应设置。",
+                    "description": "Snell only: the Snell v6 mode; other protocols leave it unset.",
                     "type": "string"
                 },
                 "multiplex": {
-                    "description": "协议无关能力字段：多路复用级别（off、low、medium、high），适用于支持 mux 的流协议。",
+                    "description": "Protocol-independent capability: the multiplexing level (off, low, medium or high), for the stream protocols that support mux.",
                     "type": "string"
                 },
                 "network": {
-                    "description": "监听网络通用字段：选择 tcp、udp 或 both；Naive、Mieru、SSR、TUIC、Snell 等协议会按各自能力校验。",
+                    "description": "Listening network: tcp, udp or both; Nowhere normalizes it to mix, tcp or udp, and the other protocols check it against what each supports.",
                     "type": "string"
                 },
                 "obfs": {
-                    "description": "混淆协议共用字段：Hysteria2 的 Salamander、Snell v5 的 obfs、SSR 的 obfs 方法。",
+                    "description": "Obfuscating protocols: Hysteria2's Salamander, Snell v5's obfs, SSR's obfs method, or Nowhere's morph (default) / none.",
                     "type": "string"
                 },
                 "obfs_host": {
-                    "description": "旧混淆实现兼容字段：混淆目标 Host；当前节点入站不消费，Shadowsocks 插件应使用 plugin_opts。",
+                    "description": "Legacy obfuscation compatibility: the obfuscation Host; node inbounds currently ignore it, and Shadowsocks plugins take plugin_opts instead.",
                     "type": "string"
                 },
                 "obfs_param": {
-                    "description": "SSR 专属字段：SSR obfs_param。",
+                    "description": "SSR only: the SSR obfs_param.",
                     "type": "string"
                 },
                 "obfs_password": {
-                    "description": "Hysteria2 专属字段：Salamander 混淆密码，仅在 obfs=salamander 时使用。",
+                    "description": "Hysteria2 only: the Salamander obfuscation password, used only with obfs=salamander.",
                     "type": "string"
                 },
                 "obfs_path": {
-                    "description": "旧混淆实现兼容字段：混淆请求路径；当前节点入站不消费，Shadowsocks 插件应使用 plugin_opts。",
+                    "description": "Legacy obfuscation compatibility: the obfuscation request path; node inbounds currently ignore it, and Shadowsocks plugins take plugin_opts instead.",
                     "type": "string"
                 },
                 "padding_scheme": {
-                    "description": "AnyTLS 专属字段：TLS record padding 方案。",
+                    "description": "AnyTLS only: the TLS record padding scheme.",
                     "type": "string"
                 },
                 "path": {
-                    "description": "VLESS/VMess/Trojan 传输字段：WebSocket、HTTPUpgrade 或 XHTTP 的请求路径。",
+                    "description": "VLESS/VMess/Trojan transport: the request path of WebSocket, HTTPUpgrade or XHTTP.",
                     "type": "string"
                 },
                 "plugin": {
-                    "description": "Shadowsocks（AEAD/2022）专属字段：入站插件名，如 obfs、v2ray-plugin、shadow-tls、restls。",
+                    "description": "Shadowsocks (AEAD/2022) only: the inbound plugin, such as obfs, v2ray-plugin, shadow-tls or restls.",
                     "type": "string"
                 },
                 "plugin_opts": {
-                    "description": "Shadowsocks（AEAD/2022）专属字段：所选入站插件的结构化参数。"
+                    "description": "Shadowsocks (AEAD/2022) only: the structured options of the selected inbound plugin."
                 },
                 "port": {
-                    "description": "通用字段：入站监听端口。",
+                    "description": "Common: the inbound listening port.",
                     "type": "integer"
                 },
                 "protocol": {
-                    "description": "SSR 专属字段：SSR protocol 方法；JSON 名称 protocol 与顶层 type 不同。",
+                    "description": "SSR only: the SSR protocol method, under the JSON name protocol, which is not the top-level type.",
                     "type": "string"
                 },
                 "protocol_param": {
-                    "description": "SSR 专属字段：SSR protocol_param。",
+                    "description": "SSR only: the SSR protocol_param.",
                     "type": "string"
                 },
                 "quic_congestion_control": {
-                    "description": "QUIC 协议共用字段：Naive 的主拥塞控制字段，也是 TUIC 的兼容别名。",
+                    "description": "QUIC protocols: Naive's congestion control field, and the compatibility alias of TUIC's.",
                     "type": "string"
                 },
                 "ratio": {
-                    "description": "面板通用字段：流量计费倍率，默认值为 1；不参与节点协议握手。",
+                    "description": "Panel: the traffic billing ratio, 1 by default; not part of the protocol handshake.",
                     "type": "number"
                 },
                 "reality_private_key": {
-                    "description": "VLESS/VMess REALITY 服务端专属字段：服务端 X25519 私钥。",
+                    "description": "VLESS/VMess REALITY, server side only: the server's X25519 private key.",
                     "type": "string"
                 },
                 "reality_public_key": {
-                    "description": "VLESS/VMess REALITY 客户端信息字段：由私钥对应的公钥，主要用于订阅输出。",
+                    "description": "VLESS/VMess REALITY client information: the public key of the private key, mainly for the subscription output.",
                     "type": "string"
                 },
                 "reality_server_addr": {
-                    "description": "VLESS/VMess REALITY 专属字段：REALITY 握手转发目标地址。",
+                    "description": "VLESS/VMess REALITY only: the address the REALITY handshake is forwarded to.",
                     "type": "string"
                 },
                 "reality_server_port": {
-                    "description": "VLESS/VMess REALITY 专属字段：REALITY 握手转发目标端口。",
+                    "description": "VLESS/VMess REALITY only: the port the REALITY handshake is forwarded to.",
                     "type": "integer"
                 },
                 "reality_short_id": {
-                    "description": "VLESS/VMess REALITY 专属字段：允许客户端使用的 short ID。",
+                    "description": "VLESS/VMess REALITY only: the short ID clients may use.",
                     "type": "string"
                 },
                 "reduce_rtt": {
-                    "description": "TUIC 专属字段：启用 QUIC 0-RTT，以减少首次握手往返。",
+                    "description": "TUIC only: enables QUIC 0-RTT to save round trips on the first handshake.",
                     "type": "boolean"
                 },
                 "security": {
-                    "description": "TLS/REALITY 协议通用字段：选择 none、tls 或 reality；实际可选值由具体协议限制。",
+                    "description": "TLS/REALITY protocols: none, tls or reality; each protocol limits the values it accepts.",
                     "type": "string"
                 },
                 "server_key": {
-                    "description": "密钥型协议共用字段：Shadowsocks 2022 服务端密钥、SSR 密码或 Snell PSK。",
+                    "description": "Key-based protocols: the Shadowsocks 2022 server key, the SSR password or the Snell PSK.",
                     "type": "string"
                 },
                 "service_name": {
-                    "description": "VLESS/VMess/Trojan gRPC 传输专属字段：gRPC service name。",
+                    "description": "VLESS/VMess/Trojan gRPC transport only: the gRPC service name.",
                     "type": "string"
                 },
                 "sni": {
-                    "description": "TLS 协议通用字段：证书域名及 TLS ServerName；REALITY 也用它作为服务端名称。",
+                    "description": "TLS protocols: the certificate domain and the TLS server name; REALITY also uses it as the server name.",
                     "type": "string"
                 },
                 "traffic_pattern": {
-                    "description": "Mieru 专属字段：流量形态/包长分布配置。",
+                    "description": "Mieru only: the traffic pattern (packet length distribution) settings.",
                     "type": "string"
                 },
                 "transport": {
-                    "description": "VLESS/VMess/Trojan 通用传输字段：tcp、ws、httpupgrade、grpc 或 xhttp。",
+                    "description": "VLESS/VMess/Trojan transport: tcp, ws, httpupgrade, grpc or xhttp.",
                     "type": "string"
                 },
                 "type": {
-                    "description": "通用字段：协议类型标识，例如 shadowsocks、vless、vmess、hysteria2、tuic。",
+                    "description": "Common: the protocol type, such as shadowsocks, vless, vmess, hysteria2, tuic or nowhere.",
                     "type": "string"
                 },
                 "udp_relay_mode": {
-                    "description": "TUIC/Hysteria 兼容字段：旧实现的 UDP relay 模式；当前节点入站不消费。",
+                    "description": "TUIC/Hysteria compatibility: the UDP relay mode of the former implementation; node inbounds currently ignore it.",
                     "type": "string"
                 },
                 "uot": {
-                    "description": "协议无关能力字段：UDP over TCP 开关，供支持 UoT 的协议使用，并非某一协议专属。",
+                    "description": "Protocol-independent capability: UDP over TCP, for every protocol that supports UoT rather than one in particular.",
                     "type": "boolean"
                 },
                 "uot_version": {
-                    "description": "协议无关能力字段：UoT 协议版本，当前支持 1 或 2；0 表示使用默认版本。",
+                    "description": "Protocol-independent capability: the UoT version, currently 1 or 2; 0 means the default version.",
                     "type": "integer"
                 },
                 "up_mbps": {
-                    "description": "Hysteria2 专属字段：服务端上行带宽参数，单位为 Mbps。",
+                    "description": "Hysteria2 only: the server's upload bandwidth in Mbps.",
                     "type": "integer"
                 },
                 "user_hint_is_mandatory": {
-                    "description": "Mieru 专属字段：是否强制客户端携带可识别用户的 user hint。",
+                    "description": "Mieru only: whether clients must send a user hint that identifies the user.",
                     "type": "boolean"
                 },
                 "version": {
-                    "description": "Snell/TUIC 共用字段：Snell 使用协议版本；TUIC 仅接受 5（0 表示默认）。",
+                    "description": "Version: Snell accepts 5 or 6, TUIC 5 and Nowhere 3; 0 means the protocol's default.",
                     "type": "integer"
                 },
                 "xhttp_extra": {
-                    "description": "VLESS/VMess/Trojan XHTTP 传输专属字段：XHTTP 扩展路径/参数。",
+                    "description": "VLESS/VMess/Trojan XHTTP transport only: the XHTTP extra path and parameters.",
                     "type": "string"
                 },
                 "xhttp_mode": {
-                    "description": "VLESS/VMess/Trojan XHTTP 传输专属字段：XHTTP 工作模式，如 auto、packet-up、stream-up。",
+                    "description": "VLESS/VMess/Trojan XHTTP transport only: the XHTTP mode, such as auto, packet-up or stream-up.",
                     "type": "string"
                 }
             }
@@ -14861,13 +16499,15 @@
             "type": "object",
             "properties": {
                 "end_time": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "is_active": {
                     "type": "boolean"
                 },
                 "start_time": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "subscribers": {
                     "type": "array",
@@ -14902,6 +16542,9 @@
                 },
                 "ip_strategy": {
                     "type": "string"
+                },
+                "listener_revision": {
+                    "type": "integer"
                 },
                 "outbound": {
                     "type": "array",
@@ -15150,10 +16793,31 @@
         "dto.RegisterLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
                 "auth_method": {
                     "type": "string"
                 },
                 "identifier": {
+                    "type": "string"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
                     "type": "string"
                 },
                 "register_ip": {
@@ -15244,6 +16908,30 @@
         "dto.ResetSubscribeLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
+                "client_ip": {
+                    "type": "string"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
+                },
                 "order_no": {
                     "type": "string"
                 },
@@ -15252,6 +16940,9 @@
                 },
                 "type": {
                     "type": "integer"
+                },
+                "user_agent": {
+                    "type": "string"
                 },
                 "user_id": {
                     "type": "integer"
@@ -15264,8 +16955,32 @@
         "dto.ResetSubscribeTrafficLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
+                "client_ip": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "integer"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
                 },
                 "order_no": {
                     "type": "string"
@@ -15275,6 +16990,9 @@
                 },
                 "type": {
                     "type": "integer"
+                },
+                "user_agent": {
+                    "type": "string"
                 },
                 "user_subscribe_id": {
                     "type": "integer"
@@ -15330,6 +17048,28 @@
                 }
             }
         },
+        "dto.ReviewWithdrawalRequest": {
+            "type": "object",
+            "required": [
+                "id"
+            ],
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                },
+                "status": {
+                    "type": "integer",
+                    "enum": [
+                        1,
+                        2
+                    ]
+                }
+            }
+        },
         "dto.SendCodeRequest": {
             "type": "object",
             "required": [
@@ -15337,6 +17077,10 @@
                 "type"
             ],
             "properties": {
+                "cf_token": {
+                    "description": "CfToken is the Turnstile response an anonymous request for a\nregistration code (type 1) carries while registration verification is\non; other requests leave it empty.",
+                    "type": "string"
+                },
                 "email": {
                     "type": "string"
                 },
@@ -15368,6 +17112,10 @@
                 "type"
             ],
             "properties": {
+                "cf_token": {
+                    "description": "CfToken is the Turnstile response an anonymous request for a\nregistration code (type 1) carries while registration verification is\non; other requests leave it empty.",
+                    "type": "string"
+                },
                 "telephone": {
                     "type": "string"
                 },
@@ -15402,6 +17150,12 @@
                     "type": "integer"
                 },
                 "last_reported_at": {
+                    "type": "integer"
+                },
+                "listener_mode": {
+                    "type": "boolean"
+                },
+                "listener_revision": {
                     "type": "integer"
                 },
                 "name": {
@@ -15505,6 +17259,9 @@
                 "ip": {
                     "type": "string"
                 },
+                "listener_id": {
+                    "type": "string"
+                },
                 "protocol": {
                     "type": "string"
                 }
@@ -15544,6 +17301,15 @@
                 },
                 "disk": {
                     "type": "number"
+                },
+                "listener_certificates": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "listener_revision": {
+                    "type": "integer"
                 },
                 "mem": {
                     "type": "number"
@@ -15778,6 +17544,9 @@
         },
         "dto.StopBatchSendEmailTaskRequest": {
             "type": "object",
+            "required": [
+                "id"
+            ],
             "properties": {
                 "id": {
                     "type": "integer"
@@ -15892,6 +17661,9 @@
             "properties": {
                 "created_at": {
                     "type": "integer"
+                },
+                "default_params": {
+                    "type": "string"
                 },
                 "description": {
                     "type": "string"
@@ -16112,7 +17884,28 @@
         "dto.SubscribeLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
                 "client_ip": {
+                    "type": "string"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
                     "type": "string"
                 },
                 "timestamp": {
@@ -16419,6 +18212,68 @@
                 }
             }
         },
+        "dto.UnmatchedPaymentLog": {
+            "type": "object",
+            "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
+                "amount": {
+                    "type": "integer"
+                },
+                "client_ip": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "integer"
+                },
+                "currency": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
+                },
+                "order_no": {
+                    "type": "string"
+                },
+                "platform": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "timestamp": {
+                    "type": "integer"
+                },
+                "trade_no": {
+                    "type": "string"
+                },
+                "user_agent": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.UnsubscribeRequest": {
             "type": "object",
             "properties": {
@@ -16503,11 +18358,25 @@
         "dto.UpdateBindEmailRequest": {
             "type": "object",
             "required": [
+                "code",
                 "email"
             ],
             "properties": {
+                "code": {
+                    "description": "Code is the register-type verification code sent to Email.",
+                    "type": "string"
+                },
+                "current_code": {
+                    "description": "CurrentCode is the security-type verification code sent to the email\nthe account already has. Replacing it requires the code when the\naccount has no password.",
+                    "type": "string"
+                },
                 "email": {
                     "type": "string"
+                },
+                "password": {
+                    "description": "Password is the account's current password. Replacing an email the\naccount already has requires it when the account has a password; a\nfirst binding does not.",
+                    "type": "string",
+                    "maxLength": 128
                 }
             }
         },
@@ -16523,10 +18392,20 @@
                     "type": "string"
                 },
                 "code": {
+                    "description": "Code is the register-type verification code sent to Mobile.",
+                    "type": "string"
+                },
+                "current_code": {
+                    "description": "CurrentCode is the security-type verification code sent to the number\nthe account already has. Replacing it requires the code when the\naccount has no password.",
                     "type": "string"
                 },
                 "mobile": {
                     "type": "string"
+                },
+                "password": {
+                    "description": "Password is the account's current password. Replacing a number the\naccount already has requires it when the account has a password; a\nfirst binding does not.",
+                    "type": "string",
+                    "maxLength": 128
                 }
             }
         },
@@ -16621,6 +18500,9 @@
                 },
                 "id": {
                     "type": "integer"
+                },
+                "listener_id": {
+                    "type": "string"
                 },
                 "name": {
                     "type": "string"
@@ -16768,6 +18650,12 @@
                 "id": {
                     "type": "integer"
                 },
+                "listener_mode": {
+                    "type": "boolean"
+                },
+                "listener_revision": {
+                    "type": "integer"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -16785,6 +18673,9 @@
         "dto.UpdateSubscribeApplicationRequest": {
             "type": "object",
             "properties": {
+                "default_params": {
+                    "type": "string"
+                },
                 "description": {
                     "type": "string"
                 },
@@ -16961,6 +18852,7 @@
                     "type": "string"
                 },
                 "balance": {
+                    "description": "Balance, Commission and GiftAmount are wallet amounts to set; one\nleft out of the request leaves that amount as it is, so a client\nsending only what the administrator edited cannot revert the money\nmovements made since the form was loaded.",
                     "type": "integer"
                 },
                 "commission": {
@@ -16988,7 +18880,8 @@
                     "type": "integer"
                 },
                 "referral_percentage": {
-                    "type": "integer"
+                    "type": "integer",
+                    "maximum": 100
                 },
                 "telegram": {
                     "type": "integer"
@@ -17044,10 +18937,31 @@
                 "password"
             ],
             "properties": {
+                "current_code": {
+                    "description": "CurrentCode is the security-type verification code sent to the email\nor phone number the account has bound. Setting the first password of\nan account that has one bound requires it; an account with neither a\npassword nor a bound email or phone number (OAuth or device sign-in\nonly) sets its first password without it.",
+                    "type": "string"
+                },
+                "old_password": {
+                    "description": "OldPassword is required once the account has a password.",
+                    "type": "string",
+                    "maxLength": 128
+                },
                 "password": {
                     "type": "string",
                     "maxLength": 128,
                     "minLength": 8
+                }
+            }
+        },
+        "dto.UpdateUserPasswordResponse": {
+            "type": "object",
+            "properties": {
+                "third_party_bindings": {
+                    "description": "ThirdPartyBindings lists the types of the third-party sign-in methods\n(OAuth providers, Telegram) still bound to the account, so the client\ncan show them: a binding made during a compromise keeps signing in\nuntil its owner removes it.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -17261,8 +19175,29 @@
         "dto.UserLoginLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
                 "id": {
                     "type": "integer"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
+                    "type": "string"
                 },
                 "login_ip": {
                     "type": "string"
@@ -17377,6 +19312,9 @@
                 "download": {
                     "type": "integer"
                 },
+                "entitlement_source": {
+                    "type": "string"
+                },
                 "expire_time": {
                     "type": "integer"
                 },
@@ -17433,6 +19371,9 @@
                 "download": {
                     "type": "integer"
                 },
+                "entitlement_source": {
+                    "type": "string"
+                },
                 "expire_time": {
                     "type": "integer"
                 },
@@ -17485,6 +19426,9 @@
                 },
                 "download": {
                     "type": "integer"
+                },
+                "entitlement_source": {
+                    "type": "string"
                 },
                 "expire_time": {
                     "type": "integer"
@@ -17539,10 +19483,31 @@
         "dto.UserSubscribeLog": {
             "type": "object",
             "properties": {
+                "actor_id": {
+                    "type": "integer"
+                },
                 "id": {
                     "type": "integer"
                 },
                 "ip": {
+                    "type": "string"
+                },
+                "ip_as_organization": {
+                    "type": "string"
+                },
+                "ip_asn": {
+                    "type": "integer"
+                },
+                "ip_city": {
+                    "type": "string"
+                },
+                "ip_country": {
+                    "type": "string"
+                },
+                "ip_country_code": {
+                    "type": "string"
+                },
+                "ip_region": {
                     "type": "string"
                 },
                 "timestamp": {
@@ -17654,6 +19619,10 @@
                     "type": "integer"
                 },
                 "sid": {
+                    "description": "SID identifies the user_subscribe row the traffic was billed to, UID the\nuser owning it. UID is carried separately so the console can still name\nthe user after the subscription row is gone.",
+                    "type": "integer"
+                },
+                "uid": {
                     "type": "integer"
                 },
                 "upload": {
@@ -17727,7 +19696,11 @@
             "type": "object",
             "properties": {
                 "auth_type": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "email",
+                        "mobile"
+                    ]
                 },
                 "identifier": {
                     "type": "string"
@@ -17736,6 +19709,9 @@
                     "type": "string"
                 },
                 "password": {
+                    "type": "string"
+                },
+                "turnstile_token": {
                     "type": "string"
                 }
             }

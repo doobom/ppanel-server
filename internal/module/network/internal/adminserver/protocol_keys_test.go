@@ -3,7 +3,7 @@ package adminserver
 import (
 	"testing"
 
-	"github.com/perfect-panel/server/internal/module/network/entity/node"
+	"github.com/perfect-panel/backend/internal/module/network/entity/node"
 )
 
 func TestEnsureGeneratedProtocolKeyGeneratesForEmptySSR(t *testing.T) {
@@ -187,6 +187,26 @@ func TestMergeMissingProtocolFieldsAllowsExplicitClear(t *testing.T) {
 	}
 	if merged.RealityPublicKey != "existing-public" || merged.RealityShortId != "existing-short-id" {
 		t.Fatalf("unsubmitted Reality fields were not preserved: %#v", merged)
+	}
+}
+
+// The update binds the body case-insensitively, so a key in another case
+// still sets its field; the merge must not put the stored value back.
+func TestMergeMissingProtocolFieldsMatchesKeysCaseInsensitively(t *testing.T) {
+	existing := node.Protocol{Type: "vless", Enable: true, Security: "reality"}
+	next := node.Protocol{Type: "vless", Enable: false}
+	merged, err := mergeMissingProtocolFields(next, existing, map[string]struct{}{
+		"Type":   {},
+		"Enable": {},
+	})
+	if err != nil {
+		t.Fatalf("mergeMissingProtocolFields() error = %v", err)
+	}
+	if merged.Enable {
+		t.Fatalf("Enable = true, want the submitted false")
+	}
+	if merged.Security != "reality" {
+		t.Fatalf("Security = %q, want the unsubmitted stored value", merged.Security)
 	}
 }
 

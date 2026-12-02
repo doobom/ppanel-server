@@ -1,0 +1,37 @@
+# The image is built by compiling main.go, so the context only needs the Go
+# sources, go.mod/go.sum, the embedded assets (internal/transport/http/setup
+# templates, internal/app/migration/schema/database SQL,
+# internal/auth/ratelimit/*.lua) and etc/, which the final stage copies.
+# Everything below is excluded; .git alone is by far the largest entry.
+.git
+.gitignore
+.github
+
+# Local configuration: once initialized it holds the JWT secret and database
+# credentials. The image ships an empty etc/ppanel.yaml instead.
+etc/ppanel.yaml
+
+# Build outputs and local runtime state
+bin/
+build/
+logs/
+cache/
+
+# Documentation. ppanel.json is the generated Swagger reference, read only by
+# internal/transport/http/routes' contract test, never by the build.
+docs/
+*.md
+ppanel.json
+
+# Tooling and container definitions that play no part in the compile
+Dockerfile
+.dockerignore
+docker-compose.yml
+lefthook.yml
+.commitlintrc.json
+.goreleaser.yaml
+.idea/
+.vscode/
+
+# Local agent sessions
+.claude/

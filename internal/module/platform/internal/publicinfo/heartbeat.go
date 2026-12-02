@@ -3,27 +3,12 @@ package publicinfo
 import (
 	"context"
 
-	"github.com/perfect-panel/server/internal/model/dto"
-	"github.com/perfect-panel/server/pkg/logger"
-	"github.com/perfect-panel/server/pkg/timeutil"
+	dto "github.com/perfect-panel/backend/internal/module/platform/contract"
+	"github.com/perfect-panel/backend/pkg/timeutil"
 )
 
-type HeartbeatLogic struct {
-	logger.Logger
-	ctx  context.Context
-	deps Deps
-}
-
-// NewHeartbeatLogic Heartbeat
-func newHeartbeatLogic(ctx context.Context, deps Deps) *HeartbeatLogic {
-	return &HeartbeatLogic{
-		Logger: logger.WithContext(ctx),
-		ctx:    ctx,
-		deps:   deps,
-	}
-}
-
-func (l *HeartbeatLogic) Heartbeat() (resp *dto.HeartbeatResponse, err error) {
+// Heartbeat reports that the service is alive.
+func (s *Service) Heartbeat(_ context.Context) (*dto.HeartbeatResponse, error) {
 	return &dto.HeartbeatResponse{
 		Status:    true,
 		Message:   "service is alive",

@@ -3,46 +3,45 @@ package logger
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/perfect-panel/backend/pkg/requestmeta"
 	"github.com/stretchr/testify/assert"
 )
 
-func TestAddGlobalFields(t *testing.T) {
-	var buf bytes.Buffer
-	writer := NewWriter(&buf)
-	old := Reset()
-	SetWriter(writer)
-	defer SetWriter(old)
+func TestContextWithRequestMetadataPreservesAuthorizedRiskFields(t *testing.T) {
+	var output bytes.Buffer
+	oldWriter := Reset()
+	SetWriter(NewWriter(&output))
+	t.Cleanup(func() {
+		Reset()
+		if oldWriter != nil {
+			SetWriter(oldWriter)
+		}
+	})
 
-	Info("hello")
-	buf.Reset()
-
-	AddGlobalFields(Field("a", "1"), Field("b", "2"))
-	AddGlobalFields(Field("c", "3"))
-	Info("world")
-	var m map[string]any
-	assert.NoError(t, json.Unmarshal(buf.Bytes(), &m))
-	assert.Equal(t, "1", m["a"])
-	assert.Equal(t, "2", m["b"])
-	assert.Equal(t, "3", m["c"])
+	ctx := ContextWithRequestMetadata(context.Background(), requestmeta.Metadata{
+		ClientIP: "203.0.113.2", UserAgent: "RiskClient/2.0", ActorID: 8,
+		IPMetadata: requestmeta.IPMetadata{
+			IPCountryCode: "SG", IPCountry: "Singapore", IPRegion: "Central Singapore", IPCity: "Singapore",
+			IPASN: 64500, IPASOrganization: "Example Network",
+		},
+	})
+	WithContext(ctx).Info("request-scoped event")
+	got := output.String()
+	for _, expected := range []string{`"client_ip":"203.0.113.2"`, `"user_agent":"RiskClient/2.0"`, `"actor_id":8`, `"ip_country_code":"SG"`, `"ip_country":"Singapore"`, `"ip_region":"Central Singapore"`, `"ip_city":"Singapore"`, `"ip_asn":64500`, `"ip_as_organization":"Example Network"`} {
+		if !strings.Contains(got, expected) {
+			t.Fatalf("context log missing %s: %s", expected, got)
+		}
+	}
 }
 
 func TestContextWithFields(t *testing.T) {
 	ctx := ContextWithFields(context.Background(), Field("a", 1), Field("b", 2))
-	vals := ctx.Value(fieldsContextKey)
-	assert.NotNil(t, vals)
-	fields, ok := vals.([]LogField)
-	assert.True(t, ok)
-	assert.EqualValues(t, []LogField{Field("a", 1), Field("b", 2)}, fields)
-}
-
-func TestWithFields(t *testing.T) {
-	ctx := WithFields(context.Background(), Field("a", 1), Field("b", 2))
 	vals := ctx.Value(fieldsContextKey)
 	assert.NotNil(t, vals)
 	fields, ok := vals.([]LogField)

@@ -2,69 +2,32 @@ package auditlog
 
 import (
 	"context"
-	"strconv"
 
-	"github.com/perfect-panel/server/internal/model/dto"
-	"github.com/perfect-panel/server/internal/module/platform/entity/log"
-	"github.com/perfect-panel/server/pkg/logger"
-	"github.com/perfect-panel/server/pkg/xerr"
-	"github.com/pkg/errors"
+	dto "github.com/perfect-panel/backend/internal/module/platform/contract"
+	"github.com/perfect-panel/backend/internal/module/platform/entity/log"
 )
 
-type FilterSubscribeLogLogic struct {
-	logger.Logger
-	ctx  context.Context
-	deps Deps
-}
-
-// NewFilterSubscribeLogLogic Filter subscribe log
-func newFilterSubscribeLogLogic(ctx context.Context, deps Deps) *FilterSubscribeLogLogic {
-	return &FilterSubscribeLogLogic{
-		Logger: logger.WithContext(ctx),
-		ctx:    ctx,
-		deps:   deps,
-	}
-}
-
-func (l *FilterSubscribeLogLogic) FilterSubscribeLog(req *dto.FilterSubscribeLogRequest) (resp *dto.FilterSubscribeLogResponse, err error) {
-	params := &log.FilterParams{
-		Page:     req.Page,
-		Size:     req.Size,
-		Type:     log.TypeSubscribe.Uint8(),
-		Data:     req.Date,
-		ObjectID: req.UserId,
-	}
-
+// FilterSubscribeLog pages a user's subscription fetches, optionally those of
+// one subscription. The subscription is matched on the content's
+// user_subscribe_id field itself: a text pattern for 12 would also find 120
+// and 1200.
+func (s *Service) FilterSubscribeLog(ctx context.Context, req *dto.FilterSubscribeLogRequest) (*dto.FilterSubscribeLogResponse, error) {
+	params := filterParams(log.TypeSubscribe, req.UserId, req.FilterLogParams)
+	// The subscription log is searched by subscription only.
+	params.Search = ""
 	if req.UserSubscribeId != 0 {
-		params.Search = `"user_subscribe_id":` + strconv.FormatInt(req.UserSubscribeId, 10)
+		params.ContentInt64 = map[string]int64{"user_subscribe_id": req.UserSubscribeId}
 	}
-
-	data, total, err := l.deps.Logs.FilterSystemLog(l.ctx, params)
-	if err != nil {
-		l.Errorf("[FilterSubscribeLog] failed to filter system log: %v", err.Error())
-		return nil, errors.Wrapf(xerr.NewErrCode(xerr.DatabaseQueryError), "failed to filter system log")
-	}
-
-	var list []dto.SubscribeLog
-	for _, datum := range data {
-		var content log.Subscribe
-		err = content.Unmarshal([]byte(datum.Content))
-		if err != nil {
-			l.Errorf("[FilterSubscribeLog] failed to unmarshal content: %v", err.Error())
-			continue
-		}
-		list = append(list, dto.SubscribeLog{
-			UserId:          datum.ObjectID,
+	total, list, err := logPage(ctx, s.deps.Logs, "subscription", params, func(row *log.SystemLog, content *log.Subscribe) dto.SubscribeLog {
+		return withRequestMetadata(&dto.SubscribeLog{
+			UserId:          row.ObjectID,
 			Token:           content.Token,
-			UserAgent:       content.UserAgent,
-			ClientIP:        content.ClientIP,
 			UserSubscribeId: content.UserSubscribeId,
-			Timestamp:       datum.CreatedAt.UnixMilli(),
-		})
+			Timestamp:       row.CreatedAt.UnixMilli(),
+		}, content.Request())
+	})
+	if err != nil {
+		return nil, err
 	}
-
-	return &dto.FilterSubscribeLogResponse{
-		Total: total,
-		List:  list,
-	}, nil
+	return &dto.FilterSubscribeLogResponse{Total: total, List: list}, nil
 }

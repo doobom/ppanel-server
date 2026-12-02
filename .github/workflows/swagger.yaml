@@ -2,7 +2,7 @@ name: Generate and sync Swagger
 
 on:
   pull_request:
-    branches: [master]
+    branches: [main, dev]
     paths:
       - "**/*.go"
       - "api/**/*.proto"
@@ -10,9 +10,10 @@ on:
       - "go.sum"
       - "ppanel.json"
       - "script/generate-swagger.sh"
+      - "script/check-swagger-workflow-contract.py"
       - ".github/workflows/swagger.yaml"
   push:
-    branches: [master]
+    branches: [main, dev]
     paths:
       - "**/*.go"
       - "api/**/*.proto"
@@ -20,6 +21,7 @@ on:
       - "go.sum"
       - "ppanel.json"
       - "script/generate-swagger.sh"
+      - "script/check-swagger-workflow-contract.py"
       - ".github/workflows/swagger.yaml"
   workflow_dispatch:
 
@@ -36,10 +38,10 @@ jobs:
 
     steps:
       - name: Checkout backend
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: true
@@ -51,35 +53,44 @@ jobs:
         run: git diff --exit-code -- ppanel.json
 
       - name: Verify Swagger covers Hertz routes
-        run: go test ./internal/route -run '^TestSwagger' -count=1
+        run: go test ./internal/transport/http/routes -run '^TestSwagger' -count=1
 
-      - name: Checkout documentation repository
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        uses: actions/checkout@v4
+      - name: Verify Swagger workflow contract
+        run: python3 script/check-swagger-workflow-contract.py
+
+      - name: Checkout frontend repository
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: perfect-panel/ppanel-docs
+          repository: perfect-panel/frontend
+          ref: main
           token: ${{ secrets.GH_TOKEN }}
-          path: ppanel-docs
+          path: frontend
 
       - name: Copy Swagger documents
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
-          mkdir -p ppanel-docs/public/swagger
-          cp build/swagger/ppanel.json ppanel-docs/public/swagger/ppanel.json
-          cp build/swagger/admin.json ppanel-docs/public/swagger/admin.json
-          cp build/swagger/user.json ppanel-docs/public/swagger/user.json
-          cp build/swagger/common.json ppanel-docs/public/swagger/common.json
-          cp build/swagger/node.json ppanel-docs/public/swagger/node.json
+          mkdir -p frontend/docs/public/swagger
+          manifest="frontend/docs/public/swagger/.backend-generated"
+          if [[ -f "${manifest}" ]]; then
+            while IFS= read -r file; do
+              rm -f "frontend/docs/public/swagger/${file}"
+            done < "${manifest}"
+          fi
+          find build/swagger -maxdepth 1 -type f -name '*.json' -printf '%f\n' | sort > "${manifest}"
+          while IFS= read -r file; do
+            cp "build/swagger/${file}" frontend/docs/public/swagger/
+          done < "${manifest}"
 
-      - name: Commit documentation changes
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
-        working-directory: ppanel-docs
+      - name: Commit frontend Swagger changes
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        working-directory: frontend
         run: |
-          git add public/swagger
+          git add --all -- docs/public/swagger
           if git diff --cached --quiet; then
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "docs: update Swagger files"
+          git commit -m "docs(api): sync Swagger from backend"
           git push

@@ -2,60 +2,51 @@ package storefront
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"time"
 
-	"github.com/perfect-panel/server/internal/model/dto"
-	"github.com/perfect-panel/server/internal/module/identity/entity/user"
-	"github.com/perfect-panel/server/internal/module/network/entity/node"
-	"github.com/perfect-panel/server/internal/module/subscription/entity/usersub"
-	"github.com/perfect-panel/server/pkg/constant"
-	"github.com/perfect-panel/server/pkg/logger"
-	"github.com/perfect-panel/server/pkg/timeutil"
-	"github.com/perfect-panel/server/pkg/tool"
-	"github.com/perfect-panel/server/pkg/xerr"
-	"github.com/pkg/errors"
+	"github.com/perfect-panel/backend/internal/module/identity/entity/user"
+	"github.com/perfect-panel/backend/internal/module/network/entity/node"
+	dto "github.com/perfect-panel/backend/internal/module/subscription/contract"
+	"github.com/perfect-panel/backend/internal/module/subscription/entity/subscribe"
+	"github.com/perfect-panel/backend/internal/module/subscription/entity/usersub"
+	"github.com/perfect-panel/backend/pkg/logger"
+	"github.com/perfect-panel/backend/pkg/timeutil"
+	"github.com/perfect-panel/backend/pkg/xerr"
+	"gorm.io/gorm"
 )
 
-type QueryUserSubscribeNodeListLogic struct {
-	logger.Logger
-	ctx  context.Context
-	deps Deps
-}
-
-// Get user subscribe node info
-func newQueryUserSubscribeNodeListLogic(ctx context.Context, deps Deps) *QueryUserSubscribeNodeListLogic {
-	return &QueryUserSubscribeNodeListLogic{
-		Logger: logger.WithContext(ctx),
-		ctx:    ctx,
-		deps:   deps,
-	}
-}
-
-func (l *QueryUserSubscribeNodeListLogic) QueryUserSubscribeNodeList() (resp *dto.QueryUserSubscribeNodeListResponse, err error) {
-	u, ok := l.ctx.Value(constant.CtxKeyUser).(*user.User)
+// QueryUserSubscribeNodeList lists the owner's subscriptions in their term
+// with the nodes each may use. A subscription that may not use the service
+// now lists no nodes, by the same rule the node user list and delivery
+// apply; the plan's nodes are loaded once per plan.
+func (s *Service) QueryUserSubscribeNodeList(ctx context.Context) (*dto.QueryUserSubscribeNodeListResponse, error) {
+	log := logger.WithContext(ctx)
+	u, ok := user.FromContext(ctx)
 	if !ok {
-		logger.Error("current user is not found in context")
-		return nil, errors.Wrapf(xerr.NewErrCode(xerr.InvalidAccess), "Invalid Access")
+		log.Error("current user is not found in context")
+		return nil, xerr.NewErrCode(xerr.InvalidAccess)
 	}
-
-	userSubscribes, err := l.deps.UserSubs.QueryUserSubscribe(l.ctx, u.Id, 1, 2)
+	userSubscribes, err := s.deps.UserSubs.QueryUserSubscribe(ctx, u.Id, usersub.InTermStatuses.Values()...)
 	if err != nil {
-		logger.Errorw("failed to query user subscribe", logger.Field("error", err.Error()), logger.Field("user_id", u.Id))
-		return nil, errors.Wrapf(xerr.NewErrCode(xerr.DatabaseQueryError), "DB_ERROR")
+		log.Errorw("[QueryUserSubscribeNodeList] Query subscriptions failed", logger.Field("error", err.Error()), logger.Field("user_id", u.Id))
+		return nil, xerr.Wrapf(err, xerr.DatabaseQueryError, "query subscriptions of user %d", u.Id)
 	}
 
-	resp = &dto.QueryUserSubscribeNodeListResponse{}
-	for _, us := range userSubscribes {
-		userSubscribe, err := l.getUserSubscribe(us.Token)
+	resp := &dto.QueryUserSubscribeNodeListResponse{}
+	nodesByPlan := make(map[int64][]*node.Node)
+	now := timeutil.Now()
+	for _, details := range userSubscribes {
+		if details == nil {
+			continue
+		}
+		userSubscribe := subscribeFromDetails(details)
+		nodes, err := s.subscriptionNodes(ctx, userSubscribe, details.Subscribe, nodesByPlan, now)
 		if err != nil {
-			l.Errorw("[SubscribeLogic] Get user subscribe failed", logger.Field("error", err.Error()), logger.Field("token", userSubscribe.Token))
 			return nil, err
 		}
-		nodes, err := l.getServers(userSubscribe)
-		if err != nil {
-			return nil, err
-		}
-		userSubscribeInfo := dto.UserSubscribeInfo{
+		info := dto.UserSubscribeInfo{
 			Id:          userSubscribe.Id,
 			Nodes:       nodes,
 			Traffic:     userSubscribe.Traffic,
@@ -70,187 +61,88 @@ func (l *QueryUserSubscribeNodeListLogic) QueryUserSubscribeNodeList() (resp *dt
 			Status:      userSubscribe.Status,
 			CreatedAt:   userSubscribe.CreatedAt.Unix(),
 			UpdatedAt:   userSubscribe.UpdatedAt.Unix(),
+			IsTryOut:    s.deps.isTrialPlan(userSubscribe.SubscribeId),
 		}
-
 		if userSubscribe.FinishedAt != nil {
-			userSubscribeInfo.FinishedAt = userSubscribe.FinishedAt.Unix()
+			info.FinishedAt = userSubscribe.FinishedAt.Unix()
 		}
-
-		if l.deps.isTrialPlan(userSubscribe.SubscribeId) {
-			userSubscribeInfo.IsTryOut = true
-		}
-
-		resp.List = append(resp.List, userSubscribeInfo)
+		resp.List = append(resp.List, info)
 	}
-
-	return
+	return resp, nil
 }
 
-func (l *QueryUserSubscribeNodeListLogic) getServers(userSub *usersub.Subscribe) (userSubscribeNodes []*dto.UserSubscribeNodeInfo, err error) {
-	userSubscribeNodes = make([]*dto.UserSubscribeNodeInfo, 0)
-	if l.isSubscriptionExpired(userSub) || l.isTrafficExhausted(userSub) {
-		return l.createExpiredServers(), nil
+func subscribeFromDetails(item *usersub.SubscribeDetails) *usersub.Subscribe {
+	return &usersub.Subscribe{
+		Id: item.Id, UserId: item.UserId, OrderId: item.OrderId, SubscribeId: item.SubscribeId,
+		StartTime: item.StartTime, ExpireTime: item.ExpireTime, FinishedAt: item.FinishedAt,
+		Traffic: item.Traffic, Download: item.Download, Upload: item.Upload,
+		Token: item.Token, UUID: item.UUID, Status: item.Status, Note: item.Note,
+		EntitlementSource: item.EntitlementSource, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt,
 	}
+}
 
-	subDetails, err := l.deps.Plans.FindOne(l.ctx, userSub.SubscribeId)
-	if err != nil {
-		l.Errorw("[Generate Subscribe]find subscribe details error: %v", logger.Field("error", err.Error()))
-		return nil, errors.Wrapf(xerr.NewErrCode(xerr.DatabaseQueryError), "find subscribe details error: %v", err.Error())
+// subscriptionNodes returns the nodes the subscription may use now: none
+// unless it is servable, otherwise the enabled nodes of its plan. A
+// subscription whose plan was deleted has no nodes left to list.
+func (s *Service) subscriptionNodes(ctx context.Context, userSub *usersub.Subscribe, plan *subscribe.Subscribe, nodesByPlan map[int64][]*node.Node, now time.Time) ([]*dto.UserSubscribeNodeInfo, error) {
+	if !userSub.ServableAt(now) {
+		return nil, nil
 	}
-	nodeIds := tool.StringToInt64Slice(subDetails.Nodes)
-	tags := strings.Split(subDetails.NodeTags, ",")
-	cleanTags := make([]string, 0, len(tags))
-	for _, tag := range tags {
-		tag = strings.TrimSpace(tag)
-		if tag != "" {
-			cleanTags = append(cleanTags, tag)
+	if plan == nil {
+		var err error
+		if plan, err = s.deps.Plans.FindOne(ctx, userSub.SubscribeId); err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				logger.WithContext(ctx).Infow("[QueryUserSubscribeNodeList] Plan of the subscription no longer exists", logger.Field("subscribe_id", userSub.SubscribeId), logger.Field("user_subscribe_id", userSub.Id))
+				return nil, nil
+			}
+			logger.WithContext(ctx).Errorw("[QueryUserSubscribeNodeList] Find plan failed", logger.Field("error", err.Error()), logger.Field("subscribe_id", userSub.SubscribeId))
+			return nil, xerr.Wrapf(err, xerr.DatabaseQueryError, "find plan %d", userSub.SubscribeId)
 		}
 	}
-	tags = cleanTags
-
-	l.Debugf("[Generate Subscribe]nodes: %v, NodeTags: %v", nodeIds, tags)
-
-	enable := true
-
-	nodes, err := l.filterSubscribeNodes(nodeIds, tags, enable)
-	if err != nil {
-		l.Errorw("[Generate Subscribe]find server details error: %v", logger.Field("error", err.Error()))
-		return nil, errors.Wrapf(xerr.NewErrCode(xerr.DatabaseQueryError), "find server details error: %v", err.Error())
-	}
-
-	if len(nodes) > 0 {
-		var serverMapIds = make(map[int64]*node.Server)
-		for _, n := range nodes {
-			serverMapIds[n.ServerId] = nil
-		}
-		var serverIds []int64
-		for k := range serverMapIds {
-			serverIds = append(serverIds, k)
-		}
-
-		servers, err := l.deps.Nodes.QueryServerList(l.ctx, serverIds)
+	nodes, cached := nodesByPlan[plan.Id]
+	if !cached {
+		// A plan selecting no nodes has none, as in delivery; the scope
+		// query without conditions would list every node.
+		nodeIDs, tags, err := plan.NodeScope()
 		if err != nil {
-			l.Errorw("[Generate Subscribe]find server details error: %v", logger.Field("error", err.Error()))
-			return nil, errors.Wrapf(xerr.NewErrCode(xerr.DatabaseQueryError), "find server details error: %v", err.Error())
+			return nil, xerr.Wrapf(err, xerr.ERROR, "plan nodes: %v", err)
 		}
-
-		for _, s := range servers {
-			serverMapIds[s.Id] = s
-		}
-
-		for _, n := range nodes {
-			server := serverMapIds[n.ServerId]
-			if server == nil {
-				continue
+		if len(nodeIDs) > 0 || len(tags) > 0 {
+			var err error
+			nodes, err = s.deps.Nodes.ListEnabledNodesByScope(ctx, nodeIDs, tags)
+			if err != nil {
+				logger.WithContext(ctx).Errorw("[QueryUserSubscribeNodeList] List plan nodes failed", logger.Field("error", err.Error()), logger.Field("subscribe_id", plan.Id))
+				return nil, xerr.Wrapf(err, xerr.DatabaseQueryError, "list nodes of plan %d", plan.Id)
 			}
-			userSubscribeNode := &dto.UserSubscribeNodeInfo{
-				Id:        n.Id,
-				Name:      n.Name,
-				Uuid:      userSub.UUID,
-				Protocol:  n.Protocol,
-				Port:      n.Port,
-				Address:   n.Address,
-				Tags:      strings.Split(n.Tags, ","),
-				Country:   server.Country,
-				City:      server.City,
-				CreatedAt: n.CreatedAt.Unix(),
-			}
-			userSubscribeNodes = append(userSubscribeNodes, userSubscribeNode)
 		}
+		nodesByPlan[plan.Id] = nodes
 	}
 
-	l.Debugf("[Query Subscribe]found servers: %v", len(nodes))
-	logger.Debugf("[Generate Subscribe]found servers: %v", len(nodes))
-	return userSubscribeNodes, nil
-}
-
-func (l *QueryUserSubscribeNodeListLogic) filterSubscribeNodes(nodeIds []int64, tags []string, enable bool) ([]*node.Node, error) {
-	addNodes := func(result []*node.Node, seen map[int64]struct{}, items []*node.Node) []*node.Node {
-		for _, item := range items {
-			if item == nil {
-				continue
-			}
-			if _, ok := seen[item.Id]; ok {
-				continue
-			}
-			seen[item.Id] = struct{}{}
-			result = append(result, item)
+	infos := make([]*dto.UserSubscribeNodeInfo, 0, len(nodes))
+	for _, n := range nodes {
+		if n.Server == nil {
+			continue
 		}
-		return result
-	}
-
-	if len(nodeIds) == 0 && len(tags) == 0 {
-		_, nodes, err := l.deps.Nodes.FilterNodeList(l.ctx, &node.FilterNodeParams{
-			Page:    0,
-			Size:    1000,
-			Enabled: &enable,
+		credential := userSub.UUID
+		if strings.EqualFold(strings.TrimSpace(n.Protocol), "nowhere") {
+			var err error
+			credential, err = node.NowhereSharedKey(credential)
+			if err != nil {
+				return nil, xerr.Wrapf(err, xerr.ERROR, "invalid Nowhere credential for subscription %d", userSub.Id)
+			}
+		}
+		infos = append(infos, &dto.UserSubscribeNodeInfo{
+			Id:        n.Id,
+			Name:      n.Name,
+			Uuid:      credential,
+			Protocol:  n.Protocol,
+			Port:      n.Port,
+			Address:   n.Address,
+			Tags:      strings.Split(n.Tags, ","),
+			Country:   n.Server.Country,
+			City:      n.Server.City,
+			CreatedAt: n.CreatedAt.Unix(),
 		})
-		return nodes, err
 	}
-
-	seen := make(map[int64]struct{})
-	nodes := make([]*node.Node, 0)
-	if len(nodeIds) > 0 {
-		_, directNodes, err := l.deps.Nodes.FilterNodeList(l.ctx, &node.FilterNodeParams{
-			Page:    0,
-			Size:    1000,
-			NodeId:  nodeIds,
-			Enabled: &enable,
-		})
-		if err != nil {
-			return nil, err
-		}
-		nodes = addNodes(nodes, seen, directNodes)
-	}
-	if len(tags) > 0 {
-		_, tagNodes, err := l.deps.Nodes.FilterNodeList(l.ctx, &node.FilterNodeParams{
-			Page:    0,
-			Size:    1000,
-			Tag:     tags,
-			Enabled: &enable,
-		})
-		if err != nil {
-			return nil, err
-		}
-		nodes = addNodes(nodes, seen, tagNodes)
-	}
-	return nodes, nil
-}
-
-func (l *QueryUserSubscribeNodeListLogic) isSubscriptionExpired(userSub *usersub.Subscribe) bool {
-	return userSub.ExpireTime.Unix() < timeutil.Now().Unix() && userSub.ExpireTime.Unix() != 0
-}
-
-// isTrafficExhausted reports whether the subscription has used up its traffic
-// quota (Traffic == 0 means unlimited).
-func (l *QueryUserSubscribeNodeListLogic) isTrafficExhausted(userSub *usersub.Subscribe) bool {
-	return userSub.Traffic > 0 && userSub.Download+userSub.Upload >= userSub.Traffic
-}
-
-func (l *QueryUserSubscribeNodeListLogic) createExpiredServers() []*dto.UserSubscribeNodeInfo {
-	return nil
-}
-
-func (l *QueryUserSubscribeNodeListLogic) getFirstHostLine() string {
-	host := l.deps.Host
-	lines := strings.Split(host, "\n")
-	if len(lines) > 0 {
-		return lines[0]
-	}
-	return host
-}
-func (l *QueryUserSubscribeNodeListLogic) getUserSubscribe(token string) (*usersub.Subscribe, error) {
-	userSub, err := l.deps.UserSubs.FindOneSubscribeByToken(l.ctx, token)
-	if err != nil {
-		l.Infow("[Generate Subscribe]find subscribe error: %v", logger.Field("error", err.Error()), logger.Field("token", token))
-		return nil, errors.Wrapf(xerr.NewErrCode(xerr.DatabaseQueryError), "find subscribe error: %v", err.Error())
-	}
-
-	//  Ignore expiration check
-	//if userSub.Status > 1 {
-	//	l.Infow("[Generate Subscribe]subscribe is not available", logger.Field("status", int(userSub.Status)), logger.Field("token", token))
-	//	return nil, errors.Wrapf(xerr.NewErrCode(xerr.SubscribeNotAvailable), "subscribe is not available")
-	//}
-
-	return userSub, nil
+	return infos, nil
 }

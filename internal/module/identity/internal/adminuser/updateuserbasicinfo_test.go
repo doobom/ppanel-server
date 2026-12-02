@@ -3,9 +3,9 @@ package adminuser
 import (
 	"testing"
 
-	"github.com/pkg/errors"
+	"errors"
 
-	"github.com/perfect-panel/server/pkg/xerr"
+	"github.com/perfect-panel/backend/pkg/xerr"
 )
 
 const validAvatar = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
@@ -63,7 +63,7 @@ func TestValidateAvatarUpdate(t *testing.T) {
 			}
 
 			var codeErr *xerr.CodeError
-			if !errors.As(errors.Cause(err), &codeErr) {
+			if !errors.As(err, &codeErr) {
 				t.Fatalf("error = %T, want wrapped *xerr.CodeError", err)
 			}
 			if codeErr.GetErrCode() != tt.wantCode {

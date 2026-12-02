@@ -2,18 +2,53 @@ package logger
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 )
 
-func ReadLastNLines(path string, n int) ([]string, error) {
+// ReadLastNLogLines returns the last n entries of each log file in path, the
+// directory of the file output, for the administrators' log view. A missing
+// file is skipped; an error is returned only when no log file is readable,
+// as when the logs go to the console.
+func ReadLastNLogLines(path string, n int) ([]string, error) {
+	if n <= 0 {
+		return []string{}, nil
+	}
+	filenames := []string{accessFilename, errorFilename, slowFilename}
+	lines := make([]string, 0, n*len(filenames))
+	var readErrs []error
+	readable := false
+	for _, filename := range filenames {
+		fileLines, err := readLastNLinesFromFile(filepath.Join(path, filename), n)
+		if err != nil {
+			if !os.IsNotExist(err) {
+				readErrs = append(readErrs, fmt.Errorf("%s: %w", filename, err))
+			}
+			continue
+		}
+		readable = true
+		lines = append(lines, fileLines...)
+	}
+	if !readable {
+		if len(readErrs) > 0 {
+			return nil, errors.Join(readErrs...)
+		}
+		return nil, os.ErrNotExist
+	}
+	return lines, nil
+}
+
+func readLastNLinesFromFile(filename string, n int) ([]string, error) {
 	// Open the file
-	file, err := os.Open(fmt.Sprintf("%s/%s", path, accessFilename))
+	file, err := os.Open(filename)
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	// The file is only read; closing it cannot lose data.
+	defer func() { _ = file.Close() }()
 
 	// Get file size
 	fileInfo, err := file.Stat()
@@ -47,14 +82,9 @@ func ReadLastNLines(path string, n int) ([]string, error) {
 		}
 		position -= readSize
 
-		// Read chunk from position
-		_, err := file.Seek(position, io.SeekStart)
-		if err != nil {
-			return nil, err
-		}
-
-		_, err = file.Read(buffer[:readSize])
-		if err != nil {
+		// Read the chunk at position; ReadAt fills the buffer or fails, where
+		// a plain Read may return a short chunk.
+		if _, err := file.ReadAt(buffer[:readSize], position); err != nil {
 			return nil, err
 		}
 
@@ -65,7 +95,7 @@ func ReadLastNLines(path string, n int) ([]string, error) {
 				if lineCount > n {
 					// We found more than n lines
 					// Need to adjust position to read only last n lines
-					position += int64(i) + 1
+					position += i + 1
 					break
 				}
 			}

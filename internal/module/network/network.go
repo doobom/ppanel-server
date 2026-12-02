@@ -1,25 +1,28 @@
 // Package network is the facade of the network module: admin-side server and
 // node management, the node-facing server API and the edge client manifest.
-// See docs/adr-001-modular-monolith.md.
+// See docs/design/adr-001-modular-monolith.md.
 package network
 
 import (
 	"context"
 	"time"
 
-	"github.com/perfect-panel/server/internal/config"
-	"github.com/perfect-panel/server/internal/model/dto"
-	"github.com/perfect-panel/server/internal/module/network/internal/adminserver"
-	"github.com/perfect-panel/server/internal/module/network/internal/edge"
-	"github.com/perfect-panel/server/internal/module/network/internal/repo"
-	"github.com/perfect-panel/server/internal/module/network/internal/serverapi"
-	"github.com/perfect-panel/server/internal/repository"
+	"github.com/perfect-panel/backend/internal/config"
+	dto "github.com/perfect-panel/backend/internal/module/network/contract"
+	"github.com/perfect-panel/backend/internal/module/network/internal/adminserver"
+	"github.com/perfect-panel/backend/internal/module/network/internal/edge"
+	"github.com/perfect-panel/backend/internal/module/network/internal/repo"
+	"github.com/perfect-panel/backend/internal/module/network/internal/serverapi"
+	"github.com/perfect-panel/backend/internal/module/network/internal/trafficstat"
+	"github.com/perfect-panel/backend/internal/module/subscription"
+	"github.com/perfect-panel/backend/internal/repository"
 	"github.com/redis/go-redis/v9"
 )
 
 // Service is the only surface other code may depend on; the implementation
 // lives under internal/ where the compiler seals it off.
 type Service interface {
+	ResolveListener(context.Context, dto.ServerCommon, bool) (dto.ServerCommon, error)
 	// Admin-side server and node management.
 	CreateServer(ctx context.Context, req *dto.CreateServerRequest) error
 	UpdateServer(ctx context.Context, req *dto.UpdateServerRequest) error
@@ -37,22 +40,42 @@ type Service interface {
 	ResetSortWithNode(ctx context.Context, req *dto.ResetSortRequest) error
 	QueryNodeTag(ctx context.Context) (*dto.QueryNodeTagResponse, error)
 
+	// Statistics serves the platform's reads of the node and traffic
+	// figures.
+	Statistics
+
 	// The node-facing server API. The ETag negotiation flows through
 	// RequestMeta/ResponseMeta; node authentication stays in the handlers.
 	GetServerConfig(ctx context.Context, req *dto.GetServerConfigRequest, meta RequestMeta) (*dto.GetServerConfigResponse, ResponseMeta, error)
 	GetServerUserList(ctx context.Context, req *dto.GetServerUserListRequest, meta RequestMeta) (*dto.GetServerUserListResponse, ResponseMeta, error)
 	QueryServerProtocolConfig(ctx context.Context, req *dto.QueryServerConfigRequest) (*dto.QueryServerConfigResponse, error)
 	PushOnlineUsers(ctx context.Context, req *dto.OnlineUsersRequest) error
+	GetServerAliveList(ctx context.Context, req *dto.GetServerUserListRequest) (*dto.GetServerAliveListResponse, error)
+	ClaimServerDevice(ctx context.Context, req *dto.ClaimServerDeviceRequest) (*dto.ClaimServerDeviceResponse, error)
 	ServerPushStatus(ctx context.Context, req *dto.ServerPushStatusRequest) error
 	ServerPushUserTraffic(ctx context.Context, req *dto.ServerPushUserTrafficRequest) error
 
 	// EdgeManifest serves the token-authenticated edge client manifest.
 	EdgeManifest(ctx context.Context, token string) (*dto.EdgeManifestResponse, error)
+
+	// RecordDailyTrafficStatistics records the previous day's traffic
+	// statistics in the system log, once per day however often it runs.
+	RecordDailyTrafficStatistics(ctx context.Context) error
+	// PruneTrafficLogs deletes the raw traffic log older than before and
+	// returns how many rows it deleted.
+	PruneTrafficLogs(ctx context.Context, before time.Time) (int64, error)
+
+	// Access serves the other modules' reads and cache invalidation (see
+	// access.go).
+	Access
 }
 
 // ErrManifestNotFound re-exports the edge subdomain's not-found sentinel for
 // the transport handler's status mapping.
 var ErrManifestNotFound = edge.ErrManifestNotFound
+
+// ErrServerBusy reports bounded node API work at capacity.
+var ErrServerBusy = serverapi.ErrServerBusy
 
 // RequestMeta and ResponseMeta re-export the server API's conditional-request
 // negotiation types for the transport handlers.
@@ -69,17 +92,24 @@ type Snapshot struct {
 }
 
 // Deps declares everything the module needs; the composition root
-// (internal/svc) provides them. The module wraps the legacy store during
-// migration and will own its persistence once the domain data moves in
-// (ADR-001 step 5).
+// (internal/app) provides them.
 type Deps struct {
-	Store repository.Store
-	Redis *redis.Client
+	Store        Store
+	TrafficUsage subscription.TrafficUsage
+	// Subscription is the subscription read port (the subscription facade).
+	Subscription SubscriptionReader
+	Redis        *redis.Client
 	// Config snapshots the runtime-mutable settings per request.
 	Config func() Snapshot
 	// Multiplier returns the node traffic multiplier in effect at the given
 	// time; nil means no multiplier is configured.
 	Multiplier func(at time.Time) float32
+	// Accounts reads the subscription owners' account state from the
+	// identity domain.
+	Accounts Accounts
+	// Logs is the platform's system log, where the daily traffic statistics
+	// are recorded.
+	Logs repository.LogRepo
 }
 
 // NewRepoBuilder exports the module-owned repository implementations for
@@ -98,36 +128,57 @@ func NewRepoBuilder(rds *redis.Client) repository.NetworkBuilder {
 	}
 }
 
+// New assembles the module's service from deps.
 func New(deps Deps) Service {
+	nodes := deps.Store.Node()
 	return &service{
+		statistics: statistics{store: deps.Store},
 		admin: adminserver.NewService(adminserver.Deps{
 			Store: deps.Store,
 			Config: func() adminserver.Snapshot {
 				return adminserver.Snapshot{Node: deps.Config().Node}
 			},
+			Subscriptions: deps.Subscription,
 		}),
 		api: serverapi.NewService(serverapi.Deps{
-			Store: deps.Store,
-			Redis: deps.Redis,
+			Listeners:    deps.Store.Node(),
+			Reports:      deps.Store.Inbox(),
+			TrafficUsage: deps.TrafficUsage,
+			Redis:        deps.Redis,
 			Config: func() serverapi.Snapshot {
 				cfg := deps.Config()
 				return serverapi.Snapshot{Node: cfg.Node, Subscribe: cfg.Subscribe}
 			},
 			Multiplier: deps.Multiplier,
+			// The node API's ports: the network's own node data, the
+			// subscription reads and the identity account check.
+			Servers:       nodes,
+			Overrides:     nodes,
+			Nodes:         nodes,
+			Caches:        nodes,
+			Status:        nodes,
+			Online:        nodes,
+			Subscriptions: deps.Subscription,
+			Accounts:      deps.Accounts,
 		}),
-		edge: edge.NewService(edge.Deps{
-			Store: deps.Store,
-			Config: func() edge.Snapshot {
-				return edge.Snapshot{Subscribe: deps.Config().Subscribe}
-			},
+		edge: edge.NewService(edge.DepsFrom(deps.Store, deps.Subscription, deps.Accounts, func() edge.Snapshot {
+			return edge.Snapshot{Subscribe: deps.Config().Subscribe}
+		})),
+		stats: trafficstat.NewService(trafficstat.Deps{
+			Traffic: deps.Store.TrafficLog(),
+			Logs:    deps.Logs,
 		}),
+		store: deps.Store,
 	}
 }
 
 type service struct {
+	statistics
 	admin *adminserver.Service
 	api   *serverapi.Service
 	edge  *edge.Service
+	stats *trafficstat.Service
+	store Store
 }
 
 func (s *service) CreateServer(ctx context.Context, req *dto.CreateServerRequest) error {
@@ -206,6 +257,14 @@ func (s *service) PushOnlineUsers(ctx context.Context, req *dto.OnlineUsersReque
 	return s.api.PushOnlineUsers(ctx, req)
 }
 
+func (s *service) GetServerAliveList(ctx context.Context, req *dto.GetServerUserListRequest) (*dto.GetServerAliveListResponse, error) {
+	return s.api.GetServerAliveList(ctx, req)
+}
+
+func (s *service) ClaimServerDevice(ctx context.Context, req *dto.ClaimServerDeviceRequest) (*dto.ClaimServerDeviceResponse, error) {
+	return s.api.ClaimServerDevice(ctx, req)
+}
+
 func (s *service) ServerPushStatus(ctx context.Context, req *dto.ServerPushStatusRequest) error {
 	return s.api.ServerPushStatus(ctx, req)
 }
@@ -216,4 +275,26 @@ func (s *service) ServerPushUserTraffic(ctx context.Context, req *dto.ServerPush
 
 func (s *service) EdgeManifest(ctx context.Context, token string) (*dto.EdgeManifestResponse, error) {
 	return s.edge.Manifest(ctx, token)
+}
+
+// Store is the persistence capability required by this package. It excludes
+// unrelated repositories and application-wide transactions.
+type Store interface {
+	Inbox() repository.InboxRepo
+	adminserver.Store
+	edge.Store
+	// TrafficLog serves the traffic-log reads of the other modules.
+	TrafficLog() repository.TrafficRepo
+}
+
+func (s *service) RecordDailyTrafficStatistics(ctx context.Context) error {
+	return s.stats.RecordDailyStatistics(ctx)
+}
+
+func (s *service) PruneTrafficLogs(ctx context.Context, before time.Time) (int64, error) {
+	return s.stats.PruneTrafficLogs(ctx, before)
+}
+
+func (s *service) ResolveListener(ctx context.Context, r dto.ServerCommon, traffic bool) (dto.ServerCommon, error) {
+	return s.api.ResolveListener(ctx, r, traffic)
 }
